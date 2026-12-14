@@ -13,6 +13,7 @@ import (
 	"github.com/darkyeg/spinup/internal/host"
 	"github.com/darkyeg/spinup/internal/library"
 	"github.com/darkyeg/spinup/internal/source"
+	"github.com/darkyeg/spinup/internal/t3code"
 )
 
 const (
@@ -22,11 +23,22 @@ const (
 	codexSettings    = "agents/codex/config.toml"
 )
 
-// Homes are the folders Claude Code and Codex read their configuration from.
-type Homes struct{ Claude, Codex string }
+// Homes are the folders Claude Code and Codex read their configuration from. T3 holds the separate homes
+// T3 Code's provider instances run with; they get the instructions only, since each keeps its own
+// endpoint, login and settings.
+type Homes struct {
+	Claude, Codex string
+	T3            t3code.AgentHomes
+}
 
 // HostHomes are this machine's real folders.
-func HostHomes() Homes { return Homes{Claude: host.ClaudeHome(), Codex: host.CodexHome()} }
+func HostHomes() Homes {
+	homes := Homes{Claude: host.ClaudeHome(), Codex: host.CodexHome()}
+	if t3, err := t3code.Home(); err == nil {
+		homes.T3 = t3code.ProviderHomes(t3, host.Home())
+	}
+	return homes
+}
 
 // Sources are where the configuration comes from: spinup's data, then your library's instructions.
 type Sources struct {
@@ -47,10 +59,7 @@ func Plan(from Sources, homes Homes) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := []File{
-		{filepath.Join(homes.Claude, "CLAUDE.md"), instructions},
-		{filepath.Join(homes.Codex, "AGENTS.md"), instructions},
-	}
+	files := instructionFiles(homes, instructions)
 	subagents, err := subagentFiles(data, homes.Claude)
 	if err != nil {
 		return nil, err
@@ -66,6 +75,30 @@ func Plan(from Sources, homes Homes) ([]File, error) {
 		return nil, err
 	}
 	return append(append(files, settings...), codex...), nil
+}
+
+func instructionFiles(homes Homes, instructions string) []File {
+	paths := []string{filepath.Join(homes.Claude, "CLAUDE.md"), filepath.Join(homes.Codex, "AGENTS.md")}
+	for _, dir := range homes.T3.Claude {
+		paths = append(paths, filepath.Join(dir, "CLAUDE.md"))
+	}
+	for _, dir := range homes.T3.Codex {
+		paths = append(paths, filepath.Join(dir, "AGENTS.md"))
+	}
+	var files []File
+	seen := map[string]bool{}
+	for _, path := range paths {
+		key := filepath.Clean(path)
+		if host.Windows {
+			key = strings.ToLower(key)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		files = append(files, File{path, instructions})
+	}
+	return files
 }
 
 func instructionsText(data, yours fs.FS) (string, error) {

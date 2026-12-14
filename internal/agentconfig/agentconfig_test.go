@@ -331,3 +331,25 @@ func TestTopLevelSkipsLinesInsideBrackets(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestInstallGivesT3ProviderHomesTheInstructionsOnly(t *testing.T) {
+	src, homes := fixture(t)
+	base := filepath.Dir(homes.Claude)
+	homes.T3.Claude = []string{filepath.Join(base, "t3-claude"), homes.Claude}
+	homes.T3.Codex = []string{filepath.Join(base, "t3-codex")}
+	written, err := Install(src, homes)
+	if err != nil || len(written) != 7 {
+		t.Fatalf("install wrote %v, %v", written, err)
+	}
+	shared := get(t, filepath.Join(homes.Codex, "AGENTS.md"))
+	for _, path := range []string{filepath.Join(base, "t3-claude", "CLAUDE.md"), filepath.Join(base, "t3-codex", "AGENTS.md")} {
+		if get(t, path) != shared {
+			t.Errorf("%s doesn't have the shared instructions", path)
+		}
+	}
+	for _, path := range []string{filepath.Join(base, "t3-claude", "settings.json"), filepath.Join(base, "t3-codex", "config.toml")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s was written; T3 provider homes keep their own settings", path)
+		}
+	}
+}

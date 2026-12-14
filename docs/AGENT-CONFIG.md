@@ -1,6 +1,6 @@
 # Configure agents without mixing logins or settings
 
-Use one source for each kind of setting. `spinup agents` combines shared instructions with your own for Claude Code and Codex. It leaves model choices, effort, limits and other settings unchanged by default, and bundles no subagents. It does not configure T3 Code provider instances or change agent authentication files. Forks can still supply shared settings and subagent definitions.
+Use one source for each kind of setting. `spinup agents` combines shared instructions with your own for Claude Code and Codex. It leaves model choices, effort, limits and other settings unchanged by default, and bundles no subagents. It also gives the instructions to T3 Code's provider homes, but does not configure T3 Code provider instances or change agent authentication files. Forks can still supply shared settings and subagent definitions.
 
 ## Add your own instructions
 
@@ -37,14 +37,12 @@ Codex supports behavior overrides in a trusted project's `.codex/config.toml` an
 
 In T3 Code, give normal and proxy providers separate homes when their authentication must stay separate: for example, `~/.claude` and `~/.claude_proxy`, or `~/.codex` and `~/.codex_proxy`. Set the proxy URL and token only on the proxy provider instance through **Settings > Providers**, with the token marked Sensitive. Keep `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and proxy OpenAI variables out of system-wide environment settings. The [T3 proxy guide](T3-PROXY.md) covers the provider wiring.
 
-`spinup agents` targets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they are set for that invocation; otherwise it targets the normal homes. It does not discover every T3 Code provider home. To apply the same defaults to a separate home, set those variables only for the installer process. Do not copy a normal home's authentication or complete config into a proxy home.
+`spinup agents` targets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they are set for that invocation; otherwise it targets the normal homes. It also reads T3 Code's `settings.json` and writes the instructions (`CLAUDE.md` or `AGENTS.md`) into every existing home a Claude or Codex provider instance sets, so proxy threads follow the same guidelines. The accounts daemon's automatic library installs do the same. Settings, subagents and authentication in those homes are left alone. Do not copy a normal home's authentication or complete config into a proxy home.
 
-On Unix, for example:
+To apply a fork's settings templates to a separate home as well, set those variables only for the installer process. On Unix, for example:
 
 ```sh
 CLAUDE_CONFIG_DIR="$HOME/.claude_proxy" CODEX_HOME="$HOME/.codex_proxy" spinup agents
 ```
-
-These variables apply to that process only. The accounts daemon normally uses the standard homes; its automatic library installs do not update every isolated provider home. Re-run the scoped install when you want an isolated home to pick up updated defaults or instructions.
 
 Apply changes with `spinup agents`, check `spinup doctor`, then restart the affected Claude Code, Codex and T3 Code instances. Atomic file writes prevent partial settings files, but the installer does not lock against another program editing the same file concurrently; finish those edits before installing.
