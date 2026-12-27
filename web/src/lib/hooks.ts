@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { api, currentRemote, queryPath, subscribeRemote, syncRemote, type DashboardRead } from "./api";
 import { dashboardClient, dashboardKey, defaultFreshness } from "./query-cache";
 import { aboutOneMachine } from "./scope";
+import { glassArrived } from "./glass-ready";
+import { pageHeld } from "./held";
 import { turnPage } from "./page-turn";
 import { toast } from "./toast";
 import type { Done, SetupProgress } from "./types";
@@ -150,6 +152,7 @@ export function navigate(to: string) {
     syncRemote();
     return;
   }
+  if (glassArrived() && !pageHeld()) { window.location.assign(address); return; }
   const from = shown;
   shown = target.pathname;
   void turnPage(from, shown, "forward", () => {

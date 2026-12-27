@@ -1,5 +1,5 @@
 import {
-  Activity, House, KeyRound, MonitorSmartphone, Network, Settings, ShieldCheck, Share2, Sparkles, Stethoscope, type LucideIcon,
+  Activity, ChartColumn, House, KeyRound, MonitorSmartphone, Network, Settings, ShieldCheck, Share2, Sparkles, Stethoscope, type LucideIcon,
 } from "lucide-react";
 import { lazy, type ComponentType } from "react";
 import type { Tint } from "../components/ui";
@@ -50,14 +50,11 @@ export const sections: { title: string; hubs: Hub[] }[] = [
       view("/terminal", "Terminal", () => import("../pages/Terminal"), "TerminalPage", { size: "full" }),
       view("/files", "Files", () => import("../pages/Files"), "FilesPage"),
     ] },
-    { id: "activity", label: "Activity", icon: Activity, color: "teal", views: [
-      view("/activity", "Activity", () => import("../pages/Activity"), "ActivityPage", { size: "wide" }),
-      view("/history", "History", () => import("../pages/History"), "HistoryPage"),
-      view("/usage", "AI Usage", () => import("../pages/Usage"), "UsagePage", { size: "wide" }),
-    ] },
+    { id: "activity", label: "Activity", icon: Activity, color: "teal", views: [view("/activity", "Activity", () => import("../pages/Activity"), "ActivityPage", { size: "full" })] },
   ] },
   { title: "AI", hubs: [
     { id: "t3", label: "T3 Code", icon: Share2, color: "graphite", brand: "t3", tab: true, views: [view("/t3", "T3 Code", () => import("../pages/T3"), "T3Page")] },
+    { id: "usage", label: "AI Usage", icon: ChartColumn, color: "pink", views: [view("/usage", "AI Usage", () => import("../pages/Usage"), "UsagePage", { size: "wide" })] },
     { id: "accounts", label: "Accounts", icon: KeyRound, color: "orange", views: [
       view("/accounts", "Shared", () => import("../pages/Accounts"), "AccountsPage"),
       view("/sign-in", "Sign-In", () => import("../pages/SignIn"), "SignInPage", { shows: o => !o.service?.hub_only }),
@@ -73,6 +70,7 @@ export const sections: { title: string; hubs: Hub[] }[] = [
     { id: "doctor", label: "Doctor", icon: Stethoscope, color: "red", views: [
       view("/doctor", "Checks", () => import("../pages/Doctor"), "DoctorPage"),
       view("/updates", "Updates", () => import("../pages/Doctor"), "DoctorPage"),
+      view("/history", "History", () => import("../pages/History"), "HistoryPage"),
     ] },
     { id: "settings", label: "Settings", icon: Settings, color: "gray", views: [view("/settings", "Settings", () => import("../pages/Settings"), "SettingsPage")] },
   ] },

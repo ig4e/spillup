@@ -78,6 +78,12 @@ function checkRemote(data: RemoteState, previous?: RemoteState) {
   if (data.web_installed && !data.web_running && data.problem && previous?.web_running) throw new Error(data.problem);
 }
 
+/** A machine that only just started reading may have nothing yet, and an older spillup says so with null. */
+function fillStats(data: Stats) {
+  data.history ??= [];
+  data.processes ??= [];
+}
+
 async function responseError(path: string, res: Response): Promise<ApiError> {
   const contentType = res.headers.get("Content-Type") || "";
   let message = `${res.status} ${res.statusText}`;
@@ -114,7 +120,24 @@ export async function call<T>(method: "GET" | "POST", target: string, body?: unk
   return whileAsking(() => once<T>(method, target, path, body), refusalOf, doorOf(path));
 }
 
-async function once<T>(method: "GET" | "POST", target: string, path: string, body?: unknown): Promise<T> {
+/** Reads that take a machine seconds. A browser keeps six connections to one address, so these leave some for the quick ones. */
+const slow = /(^|\/)(doctor|t3\/(links|usage)|tools\/usage|accounts\/quotas)(\?|$)/;
+const slowLane = lane(3);
+
+function lane(width: number) {
+  const queue: (() => void)[] = [];
+  let busy = 0;
+  return async <T>(work: () => Promise<T>) => {
+    if (busy >= width) await new Promise<void>(go => queue.push(go));
+    busy++;
+    try { return await work(); } finally { busy--; queue.shift()?.(); }
+  };
+}
+
+const once = <T>(method: "GET" | "POST", target: string, path: string, body?: unknown): Promise<T> =>
+  method === "GET" && slow.test(path) ? slowLane(() => ask<T>(method, target, path, body)) : ask<T>(method, target, path, body);
+
+async function ask<T>(method: "GET" | "POST", target: string, path: string, body?: unknown): Promise<T> {
   if (mocked) {
     const { mock } = await import("./mock");
     return mock(method, path, body) as Promise<T>;
@@ -182,6 +205,7 @@ export const api = {
   localManagedMachines: read<Machines>("machines/managed", true, checkMachines),
   localOverview: read<Overview>("overview", true, checkOverview),
   doctor: read<Doctor>("doctor"),
+  doctorOf: (machine: string | null) => read<Doctor>(queryPath("doctor", machine), true),
   skills: read<Skills>("skills"),
   keys: () => call<Keys>("GET", "keys"),
 
@@ -251,9 +275,9 @@ export const api = {
   healthHistory: read<HealthObservation[]>("machines/history"),
   recentActivity: read<ActivityEntry[]>("activity"),
   /** A machine's specs and load: this one, or another by name, whichever dashboard is shown. */
-  statsOf: (machine: string | null) => read<Stats>(queryPath("stats", machine), true),
+  statsOf: (machine: string | null) => read<Stats>(queryPath("stats", machine), true, fillStats),
   /** The same with every program, for the page that lists them; an older spillup answers with its busiest. */
-  processesOf: (machine: string | null) => read<Stats>(queryPath("stats", machine) + "?processes=all", true),
+  processesOf: (machine: string | null) => read<Stats>(queryPath("stats", machine) + "?processes=all", true, fillStats),
   processOf: async (machine: string | null, pid: number) => {
     if (machine) await call<Done>("POST", queryPath("access/ask", machine), { capability: "control" }, true);
     return call<ProcessDetail>("GET", queryPath("processes/detail", machine) + `?pid=${pid}`, undefined, true);

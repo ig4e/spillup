@@ -9,6 +9,9 @@ import (
 func TestTheSamplerReadsThisMachine(t *testing.T) {
 	s := NewSampler()
 	first := s.Stats(false)
+	if first.History == nil || first.Processes == nil {
+		t.Error("the first answer has null for a list, which the dashboard can't read")
+	}
 	if first.Specs.Cores == 0 || first.Specs.OS == "" {
 		t.Fatalf("specs: %+v", first.Specs)
 	}
@@ -57,5 +60,12 @@ func TestDescribeKnowsThisProgram(t *testing.T) {
 	}
 	if d.Name == "" || d.Parent != os.Getppid() || d.User == "" {
 		t.Errorf("detail: %+v", d)
+	}
+}
+
+func TestLinkRatesFollowTheName(t *testing.T) {
+	got := linkRates([]Link{{Name: "wifi", Rx: 300, Tx: 40}, {Name: "new", Rx: 9}}, []Link{{Name: "wifi", Rx: 100, Tx: 20}}, 2)
+	if got[0].RxRate != 100 || got[0].TxRate != 10 || got[1].RxRate != 0 {
+		t.Errorf("rates %+v", got)
 	}
 }

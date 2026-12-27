@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 /** What a page shows first. Kept in this browser so it's there before the machine answers; nothing here holds a key. */
-const kept = /^(remote\/[^/]+\/)?(overview|machines\/managed|doctor|skills|accounts\/quotas|t3|t3\/links|t3\/usage\?.*|tools\/usage\?.*)$/;
+const kept = /^(remote\/[^/]+\/)?(overview|machines\/managed|doctor|skills|accounts\/quotas|t3|t3\/links|t3\/usage\?.*|tools\/usage\?.*|files\?path=Downloads)$/;
 
 const STORE = "saved:";
 const MAX_AGE = 24 * 3600_000;

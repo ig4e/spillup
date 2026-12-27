@@ -51,6 +51,7 @@ func (cliBackend) T3Phones(ctx context.Context) ([]t3code.Phone, error) {
 }
 
 func (cliBackend) T3Pair(ctx context.Context, label string, lasts time.Duration) (t3code.Pairing, error) {
+	defer t3Links.forget()
 	t3, err := t3code.Find()
 	if err != nil {
 		return t3code.Pairing{}, err
@@ -59,6 +60,15 @@ func (cliBackend) T3Pair(ctx context.Context, label string, lasts time.Duration)
 }
 
 func (cliBackend) T3Links(ctx context.Context) (t3code.Access, error) {
+	return t3Links.get(ctx, "", t3LinksFor, func() (t3code.Access, error) { return readT3Links(ctx) })
+}
+
+// t3Links spares the machine: each look starts three programs of T3 Code's, and every open dashboard asks.
+var t3Links discoveryCache[string, t3code.Access]
+
+const t3LinksFor = 30 * time.Second
+
+func readT3Links(ctx context.Context) (t3code.Access, error) {
 	t3, err := t3code.Find()
 	if err != nil {
 		return t3code.Access{}, err
@@ -77,6 +87,7 @@ func (cliBackend) T3CodeWaiting(ctx context.Context, id string) (bool, error) {
 }
 
 func (cliBackend) T3Revoke(ctx context.Context, sessionID string) error {
+	defer t3Links.forget()
 	t3, err := t3code.Find()
 	if err != nil {
 		return err
@@ -85,6 +96,7 @@ func (cliBackend) T3Revoke(ctx context.Context, sessionID string) error {
 }
 
 func (cliBackend) T3Unlink(ctx context.Context, environmentID string) error {
+	defer t3Links.forget()
 	t3, err := t3code.Find()
 	if err != nil {
 		return err
@@ -93,6 +105,7 @@ func (cliBackend) T3Unlink(ctx context.Context, environmentID string) error {
 }
 
 func (cliBackend) T3Link(ctx context.Context, url, code, environmentID string) error {
+	defer t3Links.forget()
 	t3, err := t3code.Find()
 	if err != nil {
 		return err

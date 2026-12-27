@@ -355,11 +355,19 @@ export interface Specs {
   mem_total: number;
   disk_total?: number;
   swap_total?: number;
+  user?: string;
 }
 
 export interface Sample {
   at: string;
   cpu: number;
+  cpu_system?: number;
+  cpu_user?: number;
+  cached?: number;
+  packets_in?: number;
+  packets_out?: number;
+  disk_read?: number;
+  disk_written?: number;
   mem_used: number;
   disk_used?: number;
   swap_used?: number;
@@ -381,6 +389,18 @@ export interface Process {
   cpu: number;
   mem: number;
   threads?: number;
+  /** Processor time since it started, in seconds. */
+  time?: number;
+  user?: string;
+  read?: number;
+  written?: number;
+}
+export interface NetworkLink {
+  name: string;
+  rx: number;
+  tx: number;
+  rx_rate: number;
+  tx_rate: number;
 }
 export interface ProcessDetail {
   pid: number;
@@ -402,6 +422,8 @@ export interface Stats {
   processes: Process[];
   process_count: number;
   cores?: number[];
+  threads?: number;
+  links?: NetworkLink[];
   battery?: { percent: number; charging?: boolean };
   volumes?: { name: string; used: number; total: number }[];
 }

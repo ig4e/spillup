@@ -4,8 +4,11 @@ package sysinfo
 
 import (
 	"os"
+	"os/user"
 	"runtime"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,25 +23,37 @@ type Specs struct {
 	MemTotal  uint64 `json:"mem_total"`
 	DiskTotal uint64 `json:"disk_total,omitempty"`
 	SwapTotal uint64 `json:"swap_total,omitempty"`
+	// User is who spillup runs as, for telling their programs from the system\'s.
+	User string `json:"user,omitempty"`
 }
 
 // Sample is the machine's load at one moment; rates are per second since the sample before.
 type Sample struct {
-	At       time.Time `json:"at"`
-	CPU      float64   `json:"cpu"`
-	MemUsed  uint64    `json:"mem_used"`
-	DiskUsed uint64    `json:"disk_used,omitempty"`
-	SwapUsed uint64    `json:"swap_used,omitempty"`
+	At  time.Time `json:"at"`
+	CPU float64   `json:"cpu"`
+	// System and User are what CPU is made of: the system's own work, and the programs'.
+	System   float64 `json:"cpu_system"`
+	User     float64 `json:"cpu_user"`
+	MemUsed  uint64  `json:"mem_used"`
+	DiskUsed uint64  `json:"disk_used,omitempty"`
+	SwapUsed uint64  `json:"swap_used,omitempty"`
+	// Cached is memory holding files, which programs get when they need it.
+	Cached uint64 `json:"cached,omitempty"`
 	// Temp is the processor's, in °C; 0 when the machine doesn't say.
-	Temp      float64 `json:"temp,omitempty"`
-	ReadRate  float64 `json:"read_rate,omitempty"`
-	WriteRate float64 `json:"write_rate,omitempty"`
-	Load1     float64 `json:"load1,omitempty"`
-	RxRate    float64 `json:"rx_rate"`
-	TxRate    float64 `json:"tx_rate"`
-	RxTotal   uint64  `json:"rx_total"`
-	TxTotal   uint64  `json:"tx_total"`
-	Uptime    float64 `json:"uptime"`
+	Temp       float64 `json:"temp,omitempty"`
+	ReadRate   float64 `json:"read_rate,omitempty"`
+	WriteRate  float64 `json:"write_rate,omitempty"`
+	Load1      float64 `json:"load1,omitempty"`
+	RxRate     float64 `json:"rx_rate"`
+	TxRate     float64 `json:"tx_rate"`
+	RxTotal    uint64  `json:"rx_total"`
+	TxTotal    uint64  `json:"tx_total"`
+	Uptime     float64 `json:"uptime"`
+	PacketsIn  uint64  `json:"packets_in,omitempty"`
+	PacketsOut uint64  `json:"packets_out,omitempty"`
+	// DiskRead and DiskWritten are bytes since the machine started.
+	DiskRead    uint64 `json:"disk_read,omitempty"`
+	DiskWritten uint64 `json:"disk_written,omitempty"`
 }
 
 // Process is one program's share of the machine, as Activity Monitor shows it: CPU is a percentage of
@@ -49,6 +64,21 @@ type Process struct {
 	CPU     float64 `json:"cpu"`
 	Mem     uint64  `json:"mem"`
 	Threads int     `json:"threads,omitempty"`
+	// Time is the processor time it has had since it started, in seconds.
+	Time float64 `json:"time,omitempty"`
+	User string  `json:"user,omitempty"`
+	// Read and Written are its bytes from and to disk; a program of someone else's may keep them from us.
+	Read    uint64 `json:"read,omitempty"`
+	Written uint64 `json:"written,omitempty"`
+}
+
+// Link is one network card or tunnel; rates are per second since the reading before.
+type Link struct {
+	Name   string  `json:"name"`
+	Rx     uint64  `json:"rx"`
+	Tx     uint64  `json:"tx"`
+	RxRate float64 `json:"rx_rate"`
+	TxRate float64 `json:"tx_rate"`
 }
 
 // Detail is what one program says about itself.
@@ -88,6 +118,9 @@ type Stats struct {
 	Cores   []float64 `json:"cores,omitempty"`
 	Battery *Battery  `json:"battery,omitempty"`
 	Volumes []Volume  `json:"volumes,omitempty"`
+	Links   []Link    `json:"links,omitempty"`
+	// Threads is how many every program has together.
+	Threads int `json:"threads,omitempty"`
 }
 
 // procTimes are one program's raw readings: its CPU time, in the same unit as the machine's, and memory.
@@ -96,16 +129,22 @@ type procTimes struct {
 	cpu     uint64
 	mem     uint64
 	threads int
+	// seconds is cpu in seconds.
+	seconds       float64
+	user          string
+	read, written uint64
 }
 
-type coreTimes struct{ busy, total uint64 }
+type coreTimes struct{ busy, user, total uint64 }
 
 // counters are the raw cumulative readings two samples are compared from.
 type counters struct {
-	cpuBusy, cpuTotal uint64
-	rx, tx            uint64
-	written, fetched  uint64
-	cores             []coreTimes
+	cpuBusy, cpuUser, cpuTotal uint64
+	rx, tx                     uint64
+	written, fetched           uint64
+	cores                      []coreTimes
+	links                      []Link
+	packetsIn, packetsOut      uint64
 }
 
 // reading is one look at the machine: what can be read directly, plus the counters for rates.
@@ -115,6 +154,7 @@ type reading struct {
 	memUsed, memTotal   uint64
 	diskUsed, diskTotal uint64
 	swapUsed, swapTotal uint64
+	cached              uint64
 	load1, uptime, temp float64
 }
 
@@ -140,6 +180,7 @@ type Sampler struct {
 	running bool
 	procs   []Process
 	cores   []float64
+	links   []Link
 	volumes []Volume
 	// volumesAt is when volumes were read.
 	volumesAt time.Time
@@ -165,8 +206,11 @@ func (s *Sampler) Stats(everyProgram bool) Stats {
 	if !everyProgram && len(shown) > topProcesses {
 		shown = shown[:topProcesses]
 	}
-	out := Stats{Specs: s.specs, History: append([]Sample(nil), s.samples...), Processes: append([]Process{}, shown...),
-		Count: len(s.procs), Cores: s.cores, Battery: readBattery(), Volumes: s.volumes}
+	out := Stats{Specs: s.specs, History: append([]Sample{}, s.samples...), Processes: append([]Process{}, shown...),
+		Count: len(s.procs), Cores: s.cores, Battery: readBattery(), Volumes: s.volumes, Links: s.links}
+	for _, p := range s.procs {
+		out.Threads += p.Threads
+	}
 	if n := len(s.samples); n > 0 {
 		out.Now = s.samples[n-1]
 	}
@@ -190,7 +234,7 @@ func (s *Sampler) loop() {
 
 func (s *Sampler) sampleLocked() {
 	r, now := read(), time.Now()
-	sample := Sample{At: now, MemUsed: r.memUsed, DiskUsed: r.diskUsed, SwapUsed: r.swapUsed, Temp: r.temp, Load1: r.load1, RxTotal: r.rx, TxTotal: r.tx, Uptime: r.uptime}
+	sample := Sample{At: now, MemUsed: r.memUsed, DiskUsed: r.diskUsed, SwapUsed: r.swapUsed, Cached: r.cached, PacketsIn: r.packetsIn, PacketsOut: r.packetsOut, DiskRead: r.fetched, DiskWritten: r.written, Temp: r.temp, Load1: r.load1, RxTotal: r.rx, TxTotal: r.tx, Uptime: r.uptime}
 	if r.memTotal > 0 {
 		s.specs.MemTotal = r.memTotal
 	}
@@ -201,6 +245,9 @@ func (s *Sampler) sampleLocked() {
 	if !s.lastAt.IsZero() {
 		secs := now.Sub(s.lastAt).Seconds()
 		sample.CPU = percent(r.cpuBusy-s.last.cpuBusy, r.cpuTotal-s.last.cpuTotal)
+		sample.User = min(sample.CPU, percent(r.cpuUser-s.last.cpuUser, r.cpuTotal-s.last.cpuTotal))
+		sample.System = sample.CPU - sample.User
+		s.links = linkRates(r.links, s.last.links, secs)
 		if secs > 0 && r.rx >= s.last.rx && r.tx >= s.last.tx {
 			sample.RxRate = float64(r.rx-s.last.rx) / secs
 			sample.TxRate = float64(r.tx-s.last.tx) / secs
@@ -237,9 +284,25 @@ func perCore(now, before []coreTimes) []float64 {
 	return out
 }
 
+func linkRates(now, before []Link, secs float64) []Link {
+	out := slices.Clone(now)
+	for i := range out {
+		for _, b := range before {
+			if b.Name == out[i].Name && secs > 0 && out[i].Rx >= b.Rx && out[i].Tx >= b.Tx {
+				out[i].RxRate, out[i].TxRate = float64(out[i].Rx-b.Rx)/secs, float64(out[i].Tx-b.Tx)/secs
+			}
+		}
+	}
+	return out
+}
+
 func baseSpecs() Specs {
 	host, _ := os.Hostname()
-	return Specs{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: runtime.NumCPU()}
+	specs := Specs{Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: runtime.NumCPU()}
+	if me, err := user.Current(); err == nil {
+		specs.User = me.Username[strings.LastIndexByte(me.Username, '\\')+1:]
+	}
+	return specs
 }
 
 // busiest ranks programs by CPU, then memory, from two readings a sample apart.
@@ -249,7 +312,7 @@ func busiest(now, before map[int]procTimes, totalDelta uint64, cores int) []Proc
 	}
 	out := make([]Process, 0, len(now))
 	for pid, p := range now {
-		proc := Process{PID: pid, Name: p.name, Mem: p.mem, Threads: p.threads}
+		proc := Process{PID: pid, Name: p.name, Mem: p.mem, Threads: p.threads, Time: p.seconds, User: p.user, Read: p.read, Written: p.written}
 		if b, ok := before[pid]; ok && b.name == p.name && totalDelta > 0 && p.cpu >= b.cpu {
 			proc.CPU = float64(p.cpu-b.cpu) / (float64(totalDelta) / float64(cores)) * 100
 		}

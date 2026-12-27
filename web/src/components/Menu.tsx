@@ -1,5 +1,5 @@
 import { ChevronsUpDown, Ellipsis } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import { useDesktop } from "../lib/hooks";
 import { useInBar } from "../lib/surface";
@@ -10,6 +10,8 @@ export interface MenuAction {
   icon?: ReactNode;
   destructive?: boolean;
   disabled?: boolean;
+  /** Starts a new part of the menu. */
+  apart?: boolean;
   onSelect: () => void;
 }
 
@@ -54,7 +56,7 @@ export function ActionMenu({ label, actions, icon }: { label: string; actions: (
   if (!shown.length) return null;
   const safe = shown.filter(a => !a.destructive);
   const last = shown.filter(a => a.destructive);
-  const item = (a: MenuAction) => <GlassMenuItem key={a.id} destructive={a.destructive} disabled={a.disabled} onSelect={a.onSelect}>{a.icon}{a.label}</GlassMenuItem>;
+  const item = (a: MenuAction) => <Fragment key={a.id}>{a.apart ? <GlassMenuSeparator /> : null}<GlassMenuItem destructive={a.destructive} disabled={a.disabled} onSelect={a.onSelect}>{a.icon}{a.label}</GlassMenuItem></Fragment>;
   return (
     <MenuFrame label={label} round face={icon ?? <Ellipsis />}>
       {safe.map(item)}

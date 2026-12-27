@@ -1,6 +1,7 @@
 import { memo, useId, useState, type PointerEvent } from "react";
 
-export interface Series { name: string; values: number[]; color: string }
+/** `told` are the numbers to say where they differ from what is drawn, as for a part stacked on another. */
+export interface Series { name: string; values: number[]; color: string; told?: number[] }
 
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
 
@@ -29,7 +30,7 @@ export const Graph = memo(function Graph({ series, times, max, format, label }: 
         <i className="graph-line" style={{ left: `${x(at)}%` }} />
         <figcaption style={{ left: `clamp(60px, ${x(at)}%, calc(100% - 60px))` }}>
           <span>{time.format(new Date(times[at]))}</span>
-          {series.map(s => <b key={s.name}><i style={{ background: s.color }} />{format(s.values[at] ?? 0)}</b>)}
+          {series.map(s => <b key={s.name}><i style={{ background: s.color }} />{format((s.told ?? s.values)[at] ?? 0)}</b>)}
         </figcaption>
       </> : null}
     </figure>

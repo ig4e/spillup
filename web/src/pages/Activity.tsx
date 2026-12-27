@@ -1,71 +1,74 @@
-import { Lock, Moon, Power, RotateCcw } from "lucide-react";
+import { Check, CircleX, Info, Laptop, Search } from "lucide-react";
 import { useState } from "react";
-import { useConfirm } from "../components/Confirm";
-import { ActionMenu } from "../components/Menu";
-import { MachineStrip } from "../components/activity/MachineStrip";
-import { Metrics, type Metric } from "../components/activity/Metrics";
-import { Processes } from "../components/activity/Processes";
-import { Sections } from "../components/Sections";
+import { GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass/glass-button-group";
+import { LinkTable } from "../components/activity/LinkTable";
+import { MonitorFoot } from "../components/activity/MonitorFoot";
+import { usePowerActions } from "../components/activity/PowerActions";
+import { ProcessSheet } from "../components/activity/ProcessSheet";
+import { ProcessTable, type Tab } from "../components/activity/ProcessTable";
+import { ActionMenu, ChoiceMenu } from "../components/Menu";
 import { PageBar } from "../components/PageBar";
-import { Group, GroupSkeleton, Row } from "../components/ui";
+import { LoadingPane } from "../components/Progress";
+import { Swap } from "../components/Swap";
+import { Segmented } from "../components/Segmented";
+import { Problem } from "../components/ui";
 import { api } from "../lib/api";
 import { targetOf, useOnlineMachines } from "../lib/fleet";
-import { useAction, useQuery } from "../lib/hooks";
-import type { Machine, PowerAction } from "../lib/types";
+import { useDesktop, useParam, useQuery } from "../lib/hooks";
+import type { ProcessRow, View } from "../lib/processes";
 
-/** What every machine is doing now, and the programs doing it. */
+const tabs: { id: Tab; label: string }[] = [{ id: "cpu", label: "CPU" }, { id: "memory", label: "Memory" }, { id: "disk", label: "Disk" }, { id: "network", label: "Network" }];
+const views: { id: View; label: string }[] = [{ id: "all", label: "All Processes" }, { id: "mine", label: "My Processes" }, { id: "active", label: "Active Processes" }, { id: "grouped", label: "Grouped by Name" }];
+
+/** Activity Monitor for any of your machines. */
 export function ActivityPage() {
+  const desktop = useDesktop();
   const fleet = useOnlineMachines();
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(useParam("on") ?? "");
   const machine = fleet.machines.find(m => m.name === picked) ?? fleet.machines.find(m => m.is_self) ?? fleet.machines[0];
-  return <>
-    <PageBar title="Activity" actions={machine ? <PowerMenu machine={machine} /> : undefined} />
-    {machine ? <>
-      <MachineStrip machines={fleet.machines} picked={machine.name} onPick={setPicked} />
-      <MachineActivity key={machine.name} machine={machine} />
-    </> : fleet.loading ? <Waiting /> : <Group><Row title="No machine is on right now" subtitle={fleet.error?.message} /></Group>}
-  </>;
-}
-
-/** The page's own shape while the machines are found, so nothing moves when they are. */
-const Waiting = () => <>
-  <div className="machine-strip" aria-hidden><div className="machine-card" /><div className="machine-card" /></div>
-  <Metrics metric="cpu" onPick={() => {}} />
-  <GroupSkeleton rows={10} />
-</>;
-
-function MachineActivity({ machine }: { machine: Machine }) {
-  const target = targetOf(machine);
+  const target = machine ? targetOf(machine) : null;
   const stats = useQuery(api.processesOf(target), 3000);
-  const [metric, setMetric] = useState<Metric>("cpu");
-  if (stats.error) return <Group><Row wrap title={`${machine.name} didn’t send its readings`} subtitle={stats.error.message} /></Group>;
-  return <Sections page="activity" items={[
-    { id: "load", title: "Load", node: <Metrics stats={stats.data} metric={metric} onPick={setMetric} /> },
-    { id: "programs", title: "Programs", node: <Processes stats={stats.data} machine={machine.name} target={target} metric={metric} live={!stats.refreshError} /> },
-  ]} />;
-}
+  const [tab, setTab] = useState<Tab>("cpu");
+  const [view, setView] = useState<View>("all");
+  const [wanted, setWanted] = useState("");
+  const [chosen, setChosen] = useState<ProcessRow | null>(null);
+  const [open, setOpen] = useState<ProcessRow | null>(null);
+  const power = usePowerActions(machine);
+  const data = stats.data;
+  const running = (p: ProcessRow | null) => !!p && (data?.processes.some(x => x.pid === p.pid && x.name === p.name) ?? false);
+  const single = chosen && chosen.count === 1 && running(chosen) ? chosen : null;
 
-const questions: Record<Exclude<PowerAction, "lock">, { title: (name: string) => string; body: string; confirm: string }> = {
-  sleep: { title: name => `Put ${name} to sleep?`, body: "It can’t be reached until someone wakes it there.", confirm: "Sleep" },
-  restart: { title: name => `Restart ${name}?`, body: "Everything open on it closes, and unsaved work is lost. If it holds the accounts, a standby takes over until it’s back.", confirm: "Restart" },
-  shutdown: { title: name => `Shut down ${name}?`, body: "Everything open on it closes, and unsaved work is lost. Someone has to turn it on again there.", confirm: "Shut Down" },
-};
+  const choose = (name: string) => { setPicked(name); setChosen(null); };
+  // A group opens into its programs; one program opens into what is known of it.
+  const look = (p: ProcessRow) => { if (p.count > 1) { setView("all"); setWanted(p.name); } else { setChosen(p); setOpen(p); } };
+  const search = <label className="monitor-search"><Search aria-hidden /><input type="search" value={wanted} onChange={e => setWanted(e.target.value)} placeholder="Search" aria-label="Find a program" /></label>;
+  const listed = tab !== "network";
 
-function PowerMenu({ machine }: { machine: Machine }) {
-  const { run } = useAction();
-  const { ask, dialog } = useConfirm();
-  const does = (action: PowerAction) => run(action, () => api.power(targetOf(machine), action));
-  const sure = (action: Exclude<PowerAction, "lock">) => () => {
-    const q = questions[action];
-    ask({ title: q.title(machine.name), body: q.body, confirm: q.confirm, run: () => does(action) });
-  };
   return <>
-    <ActionMenu label={`Power of ${machine.name}`} icon={<Power />} actions={[
-      { id: "lock", label: "Lock Screen", icon: <Lock />, onSelect: () => void does("lock") },
-      { id: "sleep", label: "Sleep…", icon: <Moon />, onSelect: sure("sleep") },
-      { id: "restart", label: "Restart…", icon: <RotateCcw />, onSelect: sure("restart") },
-      { id: "shutdown", label: "Shut Down…", icon: <Power />, destructive: true, onSelect: sure("shutdown") },
-    ]} />
-    {dialog}
+    <PageBar title="Activity" note={listed ? views.find(v => v.id === view)!.label : "Connections"}
+      tabs={<Segmented label="What to show" value={tab} onChange={setTab} options={tabs} />}
+      tools={<GlassButtonGroup size="sm" aria-label="The chosen program">
+        <GlassButtonGroupItem aria-label="Quit the chosen program" title="Quit" disabled={!single} className="!px-2" onClick={() => single && setOpen(single)}><CircleX /></GlassButtonGroupItem>
+        <GlassButtonGroupItem aria-label="About the chosen program" title="Information" disabled={!single} className="!px-2" onClick={() => single && setOpen(single)}><Info /></GlassButtonGroupItem>
+      </GlassButtonGroup>}
+      actions={<>
+        {machine && fleet.machines.length > 1 ? <ChoiceMenu label="Machine" icon={<Laptop />} value={machine.name} onChange={choose} options={fleet.machines.map(m => ({ id: m.name, label: m.name }))} /> : null}
+        {machine ? <ActionMenu label={`More for ${machine.name}`} actions={[
+          ...views.map(v => ({ id: v.id, label: v.label, icon: <Check className={v.id === view ? "" : "invisible"} />, onSelect: () => { setView(v.id); setChosen(null); } })),
+          ...power.actions,
+        ]} /> : null}
+        {desktop && listed ? search : null}
+      </>} />
+    {power.dialog}
+    {!machine ? fleet.loading ? <LoadingPane>Finding your machines…</LoadingPane> : <Problem title="No machine is on right now">{fleet.error?.message}</Problem>
+      : stats.error ? <Problem title={`${machine.name} didn’t send its readings`}>{stats.error.message}</Problem> : (
+        <Swap on={tab} at={tabs.findIndex(t => t.id === tab)} className="monitor">
+          {!desktop && listed ? search : null}
+          {tab === "network" ? <LinkTable links={data?.links ?? (data ? [] : undefined)} />
+            : <ProcessTable key={machine.name} tab={tab} processes={data?.processes} me={data?.specs.user} view={view} wanted={wanted} chosen={chosen} onChoose={setChosen} onOpen={look} />}
+          <MonitorFoot tab={tab} stats={data} />
+        </Swap>
+      )}
+    <ProcessSheet process={open} machine={machine?.name ?? ""} target={target} running={running(open)} onClose={() => setOpen(null)} />
   </>;
 }

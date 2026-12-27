@@ -55,6 +55,7 @@ func read() reading {
 	if ok, _, _ := getSystemTimes.Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user))); ok != 0 {
 		r.cpuTotal = filetime(kernel) + filetime(user)
 		r.cpuBusy = r.cpuTotal - filetime(idle)
+		r.cpuUser = filetime(user)
 	}
 	m := memoryStatusEx{length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
 	if ok, _, _ := globalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&m))); ok != 0 {
@@ -81,10 +82,13 @@ func read() reading {
 				continue
 			}
 			r.rx, r.tx = r.rx+row.InOctets, r.tx+row.OutOctets
+			r.packetsIn, r.packetsOut = r.packetsIn+row.InUcastPkts+row.InNUcastPkts, r.packetsOut+row.OutUcastPkts+row.OutNUcastPkts
+			r.links = append(r.links, Link{Name: windows.UTF16ToString(row.Alias[:]), Rx: row.InOctets, Tx: row.OutOctets})
 		}
 		windows.FreeMibTable(unsafe.Pointer(table))
 	}
 	r.cores = coreReadings()
+	r.cached = systemCache()
 	r.fetched, r.written = diskBytes()
 	r.procs = processes()
 	return r
@@ -104,15 +108,19 @@ func processes() map[int]procTimes {
 			var created, exited, kernel, user windows.Filetime
 			if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil {
 				p.cpu = filetime(kernel) + filetime(user)
+				p.seconds = float64(p.cpu) / filetimePerSecond
+				p.user = owners.of(int(pid), filetime(created), h)
 			}
 			mem := processMemoryCounters{cb: uint32(unsafe.Sizeof(processMemoryCounters{}))}
 			if ok, _, _ := getProcessMemoryInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&mem)), uintptr(mem.cb)); ok != 0 {
 				p.mem = uint64(mem.workingSetSize)
 			}
+			p.read, p.written = diskUse(h)
 			windows.CloseHandle(h)
 		}
 		out[int(pid)] = p
 	})
+	owners.forget(out)
 	return out
 }
 

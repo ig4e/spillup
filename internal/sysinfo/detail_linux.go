@@ -3,7 +3,6 @@ package sysinfo
 import (
 	"fmt"
 	"os"
-	"os/user"
 	"strconv"
 	"strings"
 	"syscall"
@@ -32,10 +31,7 @@ func Describe(pid int) (Detail, error) {
 		d.Started = bootTime().Add(time.Duration(ticks) * time.Second / ticksPerSecond)
 	}
 	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		d.User = strconv.Itoa(int(st.Uid))
-		if u, err := user.LookupId(d.User); err == nil {
-			d.User = u.Username
-		}
+		d.User = userName(st.Uid)
 	}
 	if line, err := os.ReadFile(dir + "/cmdline"); err == nil {
 		d.Command = strings.TrimSpace(strings.ReplaceAll(string(line), "\x00", " "))

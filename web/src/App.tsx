@@ -1,14 +1,15 @@
 import { CloudOff, Ellipsis, MonitorSmartphone, Search } from "lucide-react";
-import { Component, lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { GlassTabBar } from "@/components/liquid-glass/glass-tab-bar";
 import { AccessRequests, ApprovalDialog } from "./components/Approval";
 import { BrandTile } from "./components/brand";
 import { Button } from "./components/Button";
-import { BackAction, PageBar, PlaceContext } from "./components/PageBar";
+import { BarFrame, PageBar } from "./components/PageBar";
 import { ProgressLine, Spinner } from "./components/Progress";
 import { Sidebar } from "./components/Sidebar";
 import { Spotlight, spotlight } from "./components/Spotlight";
+import { Swap } from "./components/Swap";
 import { Group, GroupSkeleton, Row } from "./components/ui";
 import { api, ApiError, currentRemote, setRemote, syncRemote } from "./lib/api";
 import { canGoBack, navigate, useBusy, useDesktop, usePath, useQuery, useRemote } from "./lib/hooks";
@@ -137,22 +138,20 @@ function Fleet({ remote, path }: { remote: string | null; path: string }) {
 
   return (
     <OverviewContext.Provider value={overview}>
-      <BackAction.Provider value={back}>
-        <PlaceContext.Provider value={place}>
-          <div className="shell" style={{ "--sidebar": narrow ? NARROW : WIDE } as CSSProperties}>
-            {desktop ? <Sidebar hub={hub.id} narrow={narrow} onToggle={toggle} /> : null}
-            <main>
-              <div className={`page ${!more && view.size ? `page--${view.size}` : ""}`}>
-                <PageBoundary key={more ? MORE : view.path}>
-                  {more ? <MorePage /> : <Suspense fallback={<><PageBar title={view.label} /><GroupSkeleton rows={4} /></>}><Page /></Suspense>}
-                </PageBoundary>
-              </div>
-            </main>
-          </div>
-          <ConnectionNotice remote={remote} />
-          {desktop ? null : <TabBar active={more || !hub.tab ? MORE : hub.id} />}
-        </PlaceContext.Provider>
-      </BackAction.Provider>
+      <div className="shell" style={{ "--sidebar": narrow ? NARROW : WIDE } as CSSProperties}>
+        {desktop ? <Sidebar hub={hub.id} narrow={narrow} onToggle={toggle} /> : null}
+        <main data-size={more ? undefined : view.size}>
+          <BarFrame title={more ? "More" : view.label} place={place} back={back}>
+            <Swap key={more ? MORE : hub.id} on={view.path} at={hub.views.indexOf(view)} className="page">
+              <PageBoundary key={more ? MORE : view.path}>
+                {more ? <MorePage /> : <Suspense fallback={<GroupSkeleton rows={4} />}><Page /></Suspense>}
+              </PageBoundary>
+            </Swap>
+          </BarFrame>
+        </main>
+      </div>
+      <ConnectionNotice remote={remote} />
+      {desktop ? null : <TabBar active={more || !hub.tab ? MORE : hub.id} />}
     </OverviewContext.Provider>
   );
 }
@@ -209,11 +208,43 @@ const tabItems = [
   { value: MORE, label: "More", icon: <Ellipsis strokeWidth={1.9} /> },
 ];
 
+/**
+ * Keeps the tab bar at the foot of what can be seen. A phone's browser can lay the page out taller than its window,
+ * and what is fixed to the page's foot is then out of sight until it's scrolled there.
+ */
+function useInSight() {
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const seen = window.visualViewport;
+    if (!seen) return;
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const el = dock.current;
+      if (!el || seen.scale > 1.05) return;
+      const lifted = parseFloat(el.style.bottom) || 0;
+      const below = Math.round(el.getBoundingClientRect().bottom + lifted - (seen.offsetTop + seen.height));
+      // More than a browser's own bars is a keyboard, which the bar stays under.
+      el.style.bottom = below > 0 && below < KEYBOARD ? `${below}px` : "";
+    };
+    const soon = () => { frame ||= requestAnimationFrame(look); };
+    look();
+    seen.addEventListener("resize", soon);
+    seen.addEventListener("scroll", soon);
+    window.addEventListener("scroll", soon, { passive: true });
+    return () => { cancelAnimationFrame(frame); seen.removeEventListener("resize", soon); seen.removeEventListener("scroll", soon); window.removeEventListener("scroll", soon); };
+  }, []);
+  return dock;
+}
+
+const KEYBOARD = 160;
+
 /** iOS's tab bar: press a tab, or drag the lens along the bar. */
 function TabBar({ active }: { active: string }) {
   const { glass } = useLook();
+  const dock = useInSight();
   return (
-    <div className="dock">
+    <div ref={dock} className="dock">
       <GlassTabBar key={glass} {...tabGlass[glass]} aria-label="Pages" items={tabItems} value={active} onValueChange={id => navigate(id === MORE ? MORE : tabHubs.find(h => h.id === id)!.views[0].path)} />
     </div>
   );

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useOverview } from "../lib/overview";
 import { Choice, Group, GroupSkeleton, IconTile, Problem } from "../components/ui";
 import { Board, BoardActions, useBoard, type Widget } from "../components/Board";
-import { AccountsWidget, BatteriesWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ShortcutsWidget, ToolsWidget, UsageWidget } from "../components/widgets";
+import { AccountsWidget, BatteriesWidget, ChecksWidget, FleetLoadWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ShortcutsWidget, ToolsWidget, UsageWidget } from "../components/widgets";
 import { TaskLog } from "../components/TaskProgress";
 import { api } from "../lib/api";
 import type { Placed } from "../lib/board";
@@ -30,11 +30,11 @@ const original: Placed[] = [
 function Home({ host }: { host: Overview }) {
   const { machines } = useOnlineMachines();
   const widgets: Widget[] = [
-    { id: "accounts", title: "Accounts", sizes: ["s"], to: "/accounts", render: () => <AccountsWidget host={host} /> },
-    { id: "checks", title: "Doctor", sizes: ["s", "m"], to: "/doctor", render: size => <ChecksWidget size={size} /> },
-    { id: "load", title: "This Machine", sizes: ["m", "l"], to: "/activity", render: size => <LoadWidget name={host.name} size={size} /> },
+    { id: "accounts", title: "Accounts", sizes: ["s", "m"], to: "/accounts", render: size => <AccountsWidget host={host} size={size} /> },
+    { id: "checks", title: "Doctor", sizes: ["s", "m", "l"], to: "/doctor", render: size => <ChecksWidget size={size} /> },
+    { id: "load", title: "Load", sizes: ["m", "l", "x"], to: "/activity", render: size => <FleetLoadWidget size={size} /> },
     { id: "machines", title: "Machines", sizes: ["m", "l"], to: "/machines", render: size => <MachinesWidget size={size} /> },
-    { id: "usage", title: "AI Usage", sizes: ["l", "m"], to: "/usage", render: size => <UsageWidget size={size} /> },
+    { id: "usage", title: "AI Usage", sizes: ["l", "m", "x"], to: "/usage", render: size => <UsageWidget size={size} /> },
     { id: "limits", title: "Limits", sizes: ["m", "l"], to: "/accounts", render: size => <LimitsWidget size={size} /> },
     { id: "links", title: "T3 Code Links", sizes: ["m", "l"], to: "/t3", render: size => <LinksWidget size={size} /> },
     { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], to: "/files", render: size => <DownloadsWidget size={size} /> },
