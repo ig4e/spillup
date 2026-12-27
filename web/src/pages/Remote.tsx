@@ -23,7 +23,7 @@ interface Streaming { host: RemoteHost; machine: string; target: string | null; 
 export function RemotePage() {
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   useEffect(() => { holdPage("stream", !!streaming); return () => holdPage("stream", false); }, [streaming]);
-  if (streaming) return <><PageBar title={streaming.machine} /><RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} /></>;
+  if (streaming) return <RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} />;
   return <Desktops onStart={setStreaming} />;
 }
 
