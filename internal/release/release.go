@@ -145,7 +145,7 @@ func get(ctx context.Context, url string, limit int64) ([]byte, error) {
 	if resp.ContentLength > limit {
 		return nil, fmt.Errorf("download exceeds %d bytes", limit)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	data, err := io.ReadAll(io.LimitReader(told(ctx, resp), limit+1))
 	if int64(len(data)) > limit {
 		return nil, fmt.Errorf("download exceeds %d bytes", limit)
 	}

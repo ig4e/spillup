@@ -14,6 +14,7 @@ import (
 	"github.com/darkyeg/spinup/internal/leadership"
 	"github.com/darkyeg/spinup/internal/release"
 	"github.com/darkyeg/spinup/internal/sysproc"
+	"github.com/darkyeg/spinup/internal/t3code"
 	"github.com/darkyeg/spinup/internal/webui"
 )
 
@@ -22,7 +23,8 @@ const autoUpdateEvery = 6 * time.Hour
 
 func (cliBackend) UpdateState(ctx context.Context) webui.Update {
 	cfg, _ := config.Load()
-	return webui.Update{Current: version, Latest: latestVersion(ctx, releases), Auto: cfg.AutoUpdate, System: pendingSystemUpdates(ctx), SystemManaged: systemManaged()}
+	_, err := t3code.Find()
+	return webui.Update{T3: err == nil, Current: version, Latest: latestVersion(ctx, releases), Auto: cfg.AutoUpdate, System: pendingSystemUpdates(ctx), SystemManaged: systemManaged()}
 }
 
 // UpdateSystem runs a full system update as a dashboard task, which asks for your password.
@@ -30,11 +32,32 @@ func (cliBackend) UpdateSystem(actionID string) error {
 	return startTask([]string{"update", "--system"}, actionID)
 }
 
-func (cliBackend) StartUpdate() error {
+// UpdateProgress tells how an update goes, or how the last one ended.
+func (cliBackend) UpdateProgress() webui.UpdateProgress {
+	r, _ := readUpdateRecord()
+	return r.shown(time.Now())
+}
+
+// StartUpdate updates everything but T3 Code, whose restart stops the agents running in it, unless t3 asks for it.
+func (cliBackend) StartUpdate(t3 bool) error {
 	if version == "dev" {
 		return errors.New("this spillup was built from source; update it with git pull and go build")
 	}
-	return startDetachedUpdate()
+	if r, ok := readUpdateRecord(); ok && r.running(time.Now()) {
+		return nil
+	}
+	first := tellUpdate()
+	first.at(0, 0, "Starting")
+	var args []string
+	if !t3 {
+		args = append(args, "--leave-t3")
+	}
+	if err := startDetachedUpdate(args...); err != nil {
+		first.end([]string{"spillup: " + err.Error()})
+		return err
+	}
+	first.leave()
+	return nil
 }
 
 func (cliBackend) SetAutoUpdate(auto bool) error {

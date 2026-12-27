@@ -1,5 +1,5 @@
 // A pretend fleet for `npm run dev:mock`, so the dashboard can be designed without a tailnet.
-import type { Doctor, Hold, Keys, Machines, Overview, Skills } from "./types";
+import type { Doctor, Hold, Keys, Machines, Overview, Skills, UpdateProgress } from "./types";
 
 const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
 const wait = (ms = 350) => new Promise((r) => setTimeout(r, ms));
@@ -11,6 +11,17 @@ const fleet = {
 };
 
 let hubOnly = false;
+let updating = 0;
+
+/** A download, a restart that answers nothing, a few parts, and one that couldn't. */
+function mockUpdate(): UpdateProgress {
+  const s = (Date.now() - updating) / 1000;
+  if (!updating) return { running: false, done: false };
+  if (s < 3) return { running: true, done: false, phase: "Downloading spillup 0.3.7", step: 1, part: Math.max(0.02, s / 3) };
+  if (s < 5) throw new Error("Failed to fetch");
+  if (s < 9) return { running: true, done: false, phase: s < 7 ? "Updating CLIProxyAPI" : "Updating skills", step: s < 7 ? 4 : 5, total: 10 };
+  return { running: false, done: true, version: "v0.3.6", failed: ["remote desktop: the file is in use"] };
+}
 const own = { providers: ["claude"] as string[], logins: [{ name: "claude-laptop@example.com.json", type: "claude", refreshed: ago(600) }] };
 
 const skills: Skills = {
@@ -293,8 +304,10 @@ export async function mock(method: string, fullPath: string, body: any): Promise
         return { installed: true, app: true, has_app: true, startup: viewing ? "app" : "service", port: 3773, address: `http://${viewing ?? fleet.self}.tail1234.ts.net:3773`, linked: '[{"url":"http://100.88.30.17:3773","label":"desktop"}]' };
       case "update/fleet":
         return { output: "Fleet rollout to v0.4.1\n[1/2] laptop (v0.4.0)  ready to update\n[2/2] desktop (v0.4.0)  active account holder deferred" };
+      case "update/progress":
+        return mockUpdate();
       case "update":
-        return { current: "v0.3.6", latest: "v0.3.7", auto: true, system_managed: true, system: ["tailscale", "linux", "mesa"] };
+        return { current: updating && !mockUpdate().running ? "v0.3.7" : "v0.3.6", latest: "v0.3.7", auto: true, t3: true, system_managed: true, system: ["tailscale", "linux", "mesa"] };
       case "ssh":
         return { server: "openssh", on: true, user: "you", address: "desktop.tail1234.ts.net", hosts: ["laptop", "nas"], key: "ssh-ed25519 AAAAC3Nza… you@desktop (spillup)" };
       case "keys":
@@ -333,7 +346,8 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       await wait(1200);
       return { message: "T3 Code on 3 machine(s); 1 new link(s)." };
     case "update":
-      return { message: "Updating. spillup restarts in a minute; this page reconnects by itself." };
+      updating = Date.now();
+      return { message: "Updating." };
     case "restart":
       return { message: "Restarting spillup. This page reconnects in a few seconds." };
     case "machines/wake":

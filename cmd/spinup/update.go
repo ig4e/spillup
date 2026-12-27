@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/darkyeg/spinup/internal/atomicfile"
 	"github.com/darkyeg/spinup/internal/config"
 	"github.com/darkyeg/spinup/internal/filelock"
 	"github.com/darkyeg/spinup/internal/host"
@@ -23,8 +24,9 @@ import (
 )
 
 type updateCmd struct {
-	Auto   bool `help:"An update the service starts by itself: leaves alone what would interrupt you, such as T3 Code's running agents." hidden:""`
-	System bool `help:"Update the system's own packages too (Tailscale, Sunshine, Moonlight on Linux): a full pacman -Syu on Arch, which supports no other way."`
+	Auto    bool `help:"An update the service starts by itself: leaves alone what would interrupt you, such as T3 Code's running agents." hidden:""`
+	LeaveT3 bool `name:"leave-t3" help:"Leave T3 Code as it is, and the agents running in it." hidden:""`
+	System  bool `help:"Update the system's own packages too (Tailscale, Sunshine, Moonlight on Linux): a full pacman -Syu on Arch, which supports no other way."`
 }
 
 func (updateCmd) Help() string {
@@ -57,13 +59,20 @@ func (c updateCmd) Run() error {
 		}
 	}
 	removeReplacedBinary()
-	var failed []string
-	newer, err := updateSelf(ctx)
+	tell := tellUpdate()
+	ctx = release.WithProgress(ctx, tell.part)
+	var failed, why []string
+	miss := func(name string, err error) {
+		failed, why = append(failed, name), append(why, name+": "+err.Error())
+	}
+	tell.at(1, 0, "Looking for a newer spillup")
+	newer, err := updateSelf(ctx, func(v string) { tell.at(1, 0, "Downloading spillup "+v) })
 	switch {
 	case err != nil:
 		step("Couldn't update spinup: %v", err)
-		failed = append(failed, "spinup")
+		miss("spillup", err)
 	case newer != "":
+		tell.leave()
 		lock.Close()
 		return runUpdated(ctx, newer, c.args()...)
 	}
@@ -77,14 +86,16 @@ func (c updateCmd) Run() error {
 		{"skills", func(ctx context.Context) error { return syncSkills(ctx, repoData()) }},
 		{"packages", syncPackages},
 		{"Tailscale", updateTailscale},
-		{"T3 Code", func(ctx context.Context) error { return updateT3(ctx, c.Auto) }},
+		{"T3 Code", func(ctx context.Context) error { return updateT3(ctx, c.Auto || c.LeaveT3) }},
 		{"remote desktop", func(ctx context.Context) error { return updateRemote(ctx, c.Auto) }},
 		{"system packages", func(ctx context.Context) error { return updateSystem(ctx, c.System) }},
 	}
 	for i, part := range parts {
 		if err := ctx.Err(); err != nil {
+			tell.end(append(why, err.Error()))
 			return err
 		}
+		tell.at(i+2, len(parts)+1, "Updating "+part.name)
 		fmt.Printf("\n[%d/%d] Update %s\n", i+1, len(parts), part.name)
 		partCtx, stop := context.WithTimeout(ctx, 45*time.Minute)
 		err := part.run(partCtx)
@@ -94,9 +105,10 @@ func (c updateCmd) Run() error {
 		stop()
 		if err != nil {
 			step("%s: %v", part.name, err)
-			failed = append(failed, part.name)
+			miss(part.name, err)
 		}
 	}
+	tell.end(why)
 	if len(failed) > 0 {
 		return fmt.Errorf("not updated: %s", strings.Join(failed, ", "))
 	}
@@ -104,7 +116,7 @@ func (c updateCmd) Run() error {
 }
 
 // updateSelf replaces this binary with the latest release and returns its path, or "" when already current.
-func updateSelf(ctx context.Context) (string, error) {
+func updateSelf(ctx context.Context, found func(version string)) (string, error) {
 	if version == "dev" {
 		step("spinup was built from source; update it with git pull and go install ./cmd/spinup")
 		return "", nil
@@ -117,6 +129,7 @@ func updateSelf(ctx context.Context) (string, error) {
 		step("spinup %s is the latest", version)
 		return "", nil
 	}
+	found(rel.Version)
 	data, err := rel.Fetch(ctx, releaseAsset())
 	if err != nil {
 		return "", err
@@ -159,19 +172,12 @@ func replaceRunningBinary(exe string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_ = os.Remove(exe + ".old")
-	if err := os.Rename(exe, exe+".old"); err != nil {
-		return err
-	}
-	if err := os.Rename(stage.Name(), exe); err != nil {
-		return errors.Join(err, os.Rename(exe+".old", exe))
-	}
-	return nil
+	return atomicfile.ReplaceProgram(stage.Name(), exe)
 }
 
 func removeReplacedBinary() {
 	if exe, err := os.Executable(); err == nil {
-		_ = os.Remove(exe + ".old")
+		atomicfile.RemoveOldPrograms(exe)
 	}
 }
 
@@ -179,6 +185,9 @@ func (c updateCmd) args() []string {
 	var args []string
 	if c.Auto {
 		args = append(args, "--auto")
+	}
+	if c.LeaveT3 {
+		args = append(args, "--leave-t3")
 	}
 	if c.System {
 		args = append(args, "--system")

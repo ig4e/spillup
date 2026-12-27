@@ -185,6 +185,8 @@ type Update struct {
 	Current string `json:"current"`
 	Latest  string `json:"latest,omitempty"`
 	Auto    bool   `json:"auto"`
+	// T3 is whether T3 Code is here, which updates only when asked to.
+	T3 bool `json:"t3,omitempty"`
 	// System are the system packages waiting to update, where the system's package manager owns
 	// Tailscale, Sunshine and Moonlight (SystemManaged).
 	System        []string `json:"system,omitempty"`
@@ -199,8 +201,28 @@ func (s *Server) serveUpdateState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.b.UpdateState(r.Context()))
 }
 
-func (s *Server) serveUpdate(w http.ResponseWriter, _ *http.Request) {
-	answer(w, s.b.StartUpdate(), "Updating. spillup restarts in a minute; this page reconnects by itself.")
+// UpdateProgress is an update that runs, or how the last one ended.
+type UpdateProgress struct {
+	Phase string `json:"phase,omitempty"`
+	Step  int    `json:"step,omitempty"`
+	Total int    `json:"total,omitempty"`
+	// Part is how much of a download is here, 0 to 1.
+	Part    float64  `json:"part,omitempty"`
+	Running bool     `json:"running"`
+	Done    bool     `json:"done"`
+	Failed  []string `json:"failed,omitempty"`
+	Version string   `json:"version,omitempty"`
+}
+
+func (s *Server) serveUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		T3 bool `json:"t3"`
+	}
+	// Older dashboards send nothing.
+	if r.ContentLength != 0 && !decodeBody(w, r, &req) {
+		return
+	}
+	answer(w, s.b.StartUpdate(req.T3), "Updating.")
 }
 
 func (s *Server) serveAutoUpdate(w http.ResponseWriter, r *http.Request) {

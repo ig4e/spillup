@@ -1,7 +1,7 @@
 import { clearDeniedData, dashboardClient, dashboardKey, invalidateDashboard } from "./query-cache";
 import { whileAsking, type Refusal } from "./approval";
 import type { AccessMode, AccessState, Capability, FileListing, T3Startup, T3Usage, ToolUse, T3Code, T3Links, FleetPreview, HealthObservation, JobRecord, QuotaSummary, T3Phones } from "./types";
-import type { SetupPreview, ActivityEntry, App, Device, SSHState, RemoteState, Stats, PowerAction, ProcessDetail, Doctor, SetupProgress, Done, Keys, LoginStatus, Machines, Overview, OwnState, SignIn, SignInStatus, SkillSharingAction, Skills, T3State, UpdateState } from "./types";
+import type { SetupPreview, ActivityEntry, App, Device, SSHState, RemoteState, Stats, PowerAction, ProcessDetail, Doctor, SetupProgress, Done, Keys, LoginStatus, Machines, Overview, OwnState, SignIn, SignInStatus, SkillSharingAction, Skills, T3State, UpdateProgress, UpdateState } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -317,7 +317,8 @@ export const api = {
   answerSetup: (password: string, cancel = false) => post("setup/answer", { password, cancel }),
   update: read<UpdateState>("update"),
   rolloutPlan: () => call<FleetPreview>("GET", "update/fleet", undefined, true),
-  startUpdate: () => post("update"),
+  updateProgress: read<UpdateProgress>("update/progress"),
+  startUpdate: (t3 = false) => post("update", { t3 }),
   setAutoUpdate: (machine: string | null, auto: boolean) => call<Done>("POST", queryPath("update/auto", machine), { auto }, true),
   restart: () => post("restart"),
   updateSystem: () => post("update/system"),
