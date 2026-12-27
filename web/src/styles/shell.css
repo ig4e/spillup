@@ -34,6 +34,8 @@
   .bar--inner h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25 }
   .bar p { font-size: 12px; line-height: 1.3; color: var(--muted) }
   .bar-views { display: grid; margin: 0 0 18px }
+  .bar-views .bar-tabs { width: 100% }
+  .bar-views .bar-tabs > button { flex: 1; min-width: 0; padding-inline: 4px }
 }
 @media (min-width: 64rem) {
   html { scrollbar-gutter: stable }

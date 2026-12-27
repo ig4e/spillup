@@ -6,9 +6,13 @@ interface Props<T extends string> { value: T; onChange: (v: T) => void; options:
 
 /** One of a few views or values: glass in the bar, plain in the page. */
 export function Segmented<T extends string>(props: Props<T>) {
-  return useInBar()
-    ? <GlassTabs surface="liquid" aria-label={props.label} value={props.value} onValueChange={props.onChange} options={props.options.map(o => ({ value: o.id, label: o.label }))} />
-    : <Plain {...props} />;
+  return useInBar() ? <Glass {...props} /> : <Plain {...props} />;
+}
+
+function Glass<T extends string>({ value, onChange, options, label }: Props<T>) {
+  // Of the kit's three, `liquid` tabs have a flat track, and `hybrid`'s lens draws a line through the words.
+  return <GlassTabs surface="frosted" highlightClassName="bg-white shadow-sm dark:bg-white/20" className="bar-tabs"
+    aria-label={label} value={value} onValueChange={onChange} options={options.map(o => ({ value: o.id, label: o.label }))} />;
 }
 
 function Plain<T extends string>({ value, onChange, options, label }: Props<T>) {

@@ -47,8 +47,8 @@ export function PageBar({ title, text, actions }: { title: string; text?: ReactN
           {trail}
         </header>
       )}
+      {!desktop && place && place.views.length > 1 ? <div className="bar-views"><Views /></div> : null}
       <InBar.Provider value={false}>
-        {!desktop && place && place.views.length > 1 ? <div className="bar-views"><Views /></div> : null}
         {text ? <p className="mb-6 max-w-2xl px-4 text-[15px] leading-relaxed text-muted lg:px-3.5 lg:text-[13px]">{text}</p> : null}
       </InBar.Provider>
     </InBar.Provider>
