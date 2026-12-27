@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { api, currentRemote, queryPath, subscribeRemote, syncRemote, type DashboardRead } from "./api";
 import { dashboardClient, dashboardKey, defaultFreshness } from "./query-cache";
 import { aboutOneMachine } from "./scope";
-import { glassArrived } from "./glass-ready";
+import { takeGlass } from "./glass-ready";
 import { pageHeld } from "./held";
 import { turnPage } from "./page-turn";
 import { toast } from "./toast";
@@ -127,6 +127,8 @@ export function useAction() {
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
+/** Another page is shown: the moment for glass that wasn't ready before. */
+const arrive = () => { notify(); if (!pageHeld()) takeGlass(); };
 
 let shown = window.location.pathname;
 let depth = window.history.state?.depth ?? 0;
@@ -136,7 +138,7 @@ window.addEventListener("popstate", event => {
   depth = historyDepth();
   // A swipe back on a phone already moved the page.
   if (event.hasUAVisualTransition) notify();
-  else void turnPage(from, shown, depth < was ? "back" : "forward", notify);
+  else void turnPage(from, shown, depth < was ? "back" : "forward", arrive);
 });
 
 export function navigate(to: string) {
@@ -152,13 +154,12 @@ export function navigate(to: string) {
     syncRemote();
     return;
   }
-  if (glassArrived() && !pageHeld()) { window.location.assign(address); return; }
   const from = shown;
   shown = target.pathname;
   void turnPage(from, shown, "forward", () => {
     window.history.pushState({ depth: ++depth }, "", address);
     window.scrollTo({ top: 0 });
-    notify();
+    arrive();
     syncRemote();
   });
 }
