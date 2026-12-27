@@ -88,3 +88,6 @@ html, body { overflow-x: clip }
 .spotlight { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: center; align-items: flex-start; padding-top: max(14svh, calc(env(safe-area-inset-top) + 20px)); background: color-mix(in oklab, var(--background) 55%, transparent); animation: appear 0.15s }
 .access-requests { position: fixed; z-index: 60; left: 50%; translate: -50%; bottom: calc(env(safe-area-inset-bottom) + 100px); display: grid; gap: 14px; width: min(30rem, calc(100% - 24px)); padding: 16px 18px; border-radius: 26px; background: var(--overlay); box-shadow: var(--float) }
 @media (min-width: 64rem) { .access-requests { bottom: 24px } }
+
+/* Glass picks its ink from what is behind it. Where it is drawn plain nothing picks, and dark menus kept the light one. */
+[data-glass-popup][data-glass-off]:not([data-glass-tone]) { color: var(--foreground) }
