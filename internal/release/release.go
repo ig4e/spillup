@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -123,6 +124,15 @@ func checksumFor(sums, name string) string {
 	return ""
 }
 
+// usedUp is when GitHub answers again, where it refused because the hour's share of questions is spent.
+func usedUp(resp *http.Response) (time.Time, bool) {
+	if resp.Header.Get("X-RateLimit-Remaining") != "0" {
+		return time.Time{}, false
+	}
+	at, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64)
+	return time.Unix(at, 0), err == nil
+}
+
 func get(ctx context.Context, url string, limit int64) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -140,6 +150,9 @@ func get(ctx context.Context, url string, limit int64) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
+		if again, ok := usedUp(resp); ok {
+			return nil, fmt.Errorf("GitHub answers no more questions from this network until %s", again.Format("15:04"))
+		}
 		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
 	}
 	if resp.ContentLength > limit {

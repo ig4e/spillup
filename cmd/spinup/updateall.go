@@ -39,15 +39,16 @@ func updateT3(ctx context.Context, leave bool) error {
 func updateRemote(ctx context.Context, auto bool) error {
 	in := remoteInstall()
 	if in.Installed() {
-		if rel, err := release.Latest(ctx, remoteweb.Project); err == nil && rel.Version != in.Version() {
-			before := in.Version()
-			if v, err := in.Download(ctx); err != nil {
-				return err
-			} else {
-				step("moonlight-web %s -> %s (the service picks it up when it restarts)", orNone(before, "unknown"), v)
-			}
-		} else if err == nil {
-			step("moonlight-web %s is the latest", rel.Version)
+		newest, err := release.LatestVersion(ctx, remoteweb.Project)
+		if err != nil {
+			return err
+		}
+		if before := in.Version(); newest == before {
+			step("moonlight-web %s is the latest", newest)
+		} else if v, err := in.Download(ctx); err != nil {
+			return err
+		} else {
+			step("moonlight-web %s -> %s (the service picks it up when it restarts)", orNone(before, "unknown"), v)
 		}
 	}
 	if auto || systemManaged() {

@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 // github serves one release of o/r as GitHub's pages do, with an API that has had enough.
@@ -55,5 +57,18 @@ func TestAProjectWithoutReleases(t *testing.T) {
 	github(t, "", "")
 	if v, err := LatestVersion(t.Context(), "o/none"); err == nil {
 		t.Fatalf("made up version %q", v)
+	}
+}
+
+func TestASpentHourIsSaidAsSuch(t *testing.T) {
+	again := time.Date(2026, 12, 27, 15, 45, 0, 0, time.Local)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Remaining", "0")
+		w.Header().Set("X-RateLimit-Reset", fmt.Sprint(again.Unix()))
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	if _, err := get(t.Context(), server.URL, 1); err == nil || !strings.Contains(err.Error(), "until 15:45") {
+		t.Fatalf("said %v", err)
 	}
 }
