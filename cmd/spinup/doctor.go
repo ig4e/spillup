@@ -173,14 +173,17 @@ func agentsSection(repo source.Source) doctor.Section {
 
 // latestVersion is the newest release of a GitHub project, or "" when it can't be read.
 func latestVersion(ctx context.Context, repo string) string {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	rel, err := release.Latest(ctx, repo)
+	version, err := newest.get(ctx, repo, newestFor, func() (string, error) { return release.LatestVersion(ctx, repo) })
 	if err != nil {
 		return ""
 	}
-	return rel.Version
+	return version
 }
+
+// newest has every dashboard and check that asks at once share one answer.
+var newest discoveryCache[string, string]
+
+const newestFor = time.Minute
 
 func t3Section(ctx context.Context) doctor.Section {
 	t3, err := t3code.Find()
