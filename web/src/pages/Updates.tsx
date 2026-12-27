@@ -1,10 +1,14 @@
 import { Button } from "../components/Button";
-import { CloudDownload, Package, RefreshCw, RotateCcw } from "lucide-react";
+import { CloudDownload, Package, RefreshCw, RotateCcw, Share2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { BrandTile } from "../components/brand";
+import { useConfirm } from "../components/Confirm";
+import { ProgressLine } from "../components/Progress";
 import { TaskLog } from "../components/TaskProgress";
 import { Group, GroupSkeleton, IconTile, Row, Toggle } from "../components/ui";
 import type { FleetPreview } from "../lib/types";
 import { useOptimisticSetting } from "../lib/useOptimisticSetting";
+import { describeUpdate, splitFailure, useSelfUpdate } from "../lib/useSelfUpdate";
 import { api, localDashboard } from "../lib/api";
 import { useAction, useQuery, useRemote, useTaskProgress } from "../lib/hooks";
 
@@ -16,9 +20,15 @@ export function UpdatesSection() {
   const [asking, setAsking] = useState(false);
   const data = auto.data;
   const newer = data?.latest && data.latest.replace(/^v/, "") !== data.current.replace(/^v/, "");
+  const self = useSelfUpdate(update.data?.current, update.reload);
+  const updating = self.progress?.running === true;
+  const failed = updating ? [] : self.progress?.failed ?? [];
+  const { ask, dialog } = useConfirm();
+  const start = (t3 = false) => run("update", () => api.startUpdate(t3), self.reload);
 
   return (
     <>
+      {dialog}
       {update.error ? <Group>
         <Row wrap title="Couldn’t check for updates" subtitle={update.error.message} />
         <Row title="Try Again" tone="accent" onPress={() => void update.reload()} />
@@ -28,16 +38,18 @@ export function UpdatesSection() {
       ) : (
         <>
           <div className="verdict">
-            <IconTile icon={newer ? CloudDownload : RefreshCw} color={newer ? "blue" : data.latest ? "green" : "gray"} size="lg" />
-            <h2>{!data.latest ? "Couldn’t Check for Updates" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</h2>
-            <p>{data.latest ? `This machine runs ${data.current}.` : `GitHub didn’t answer. This machine runs ${data.current}.`}</p>
-            {data.latest ? null : <Button size="md" variant="secondary" isPending={asking} onPress={async () => { setAsking(true); try { await update.reload(); } finally { setAsking(false); } }}>Try Again</Button>}
-            {newer ? (
-              <Button size="md" isPending={pending === "update"} onPress={() => run("update", api.startUpdate)}>
-                <>Update Now</>
-              </Button>
-            ) : null}
+            <IconTile icon={updating || newer ? CloudDownload : RefreshCw} color={updating || newer ? "blue" : data.latest ? "green" : "gray"} size="lg" />
+            {updating ? <Updating {...describeUpdate(self.progress!, self.restarting)} /> : <>
+              <h2>{!data.latest ? "Couldn’t Check for Updates" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</h2>
+              <p>{data.latest ? `This machine runs ${data.current}.` : `GitHub didn’t answer. This machine runs ${data.current}.`}</p>
+              {data.latest ? null : <Button size="md" variant="secondary" isPending={asking} onPress={async () => { setAsking(true); try { await update.reload(); } finally { setAsking(false); } }}>Try Again</Button>}
+              {newer ? <Button size="md" isPending={pending === "update"} onPress={() => start()}>Update Now</Button> : null}
+            </>}
           </div>
+          {failed.length ? <Group title="Not Updated">
+            {failed.map(splitFailure).map(f => <Row key={f.what} wrap icon={<IconTile icon={TriangleAlert} color="orange" />} title={f.what} subtitle={f.why} />)}
+            <Row title="Try Again" tone="accent" busy={pending === "update"} onPress={() => start()} />
+          </Group> : null}
           <Group>
             <Row
               icon={<IconTile icon={CloudDownload} color="blue" />}
@@ -52,6 +64,14 @@ export function UpdatesSection() {
               }
             />
           </Group>
+          {data.t3 ? <Group>
+            <Row icon={<BrandTile brand="t3" icon={Share2} color="graphite" />} title="Update T3 Code…" tone="accent" onPress={updating || pending ? undefined : () => ask({
+              title: "Update T3 Code?",
+              body: "T3 Code restarts, which stops the agents working in it.",
+              confirm: "Update",
+              run: () => start(true),
+            })} />
+          </Group> : null}
           {remote ? null : <FleetRollout />}
           {data.system_managed && localDashboard && !remote ? <SystemUpdates pending={data.system ?? []} reload={update.reload} /> : null}
           <Group>
@@ -60,11 +80,21 @@ export function UpdatesSection() {
               title={pending === "restart" ? "Restarting…" : "Restart spillup"}
               tone="accent"
               busy={pending === "restart"}
-              onPress={pending ? undefined : () => run("restart", api.restart)}
+              onPress={pending || updating ? undefined : () => run("restart", api.restart)}
             />
           </Group>
         </>
       )}
+    </>
+  );
+}
+
+function Updating({ text, value }: { text: string; value?: number }) {
+  return (
+    <>
+      <h2>Updating spillup</h2>
+      <p role="status" className="tabular-nums">{text}</p>
+      <div className="mt-[18px] w-full max-w-72"><ProgressLine label="Update" value={value} /></div>
     </>
   );
 }

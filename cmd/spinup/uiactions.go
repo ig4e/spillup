@@ -40,7 +40,7 @@ func (cliBackend) RunFix(ctx context.Context, fix string) (string, error) {
 	case "setup":
 		return "Repairing this machine.", repairSetup()
 	case "update":
-		return "Updating. spillup restarts in a minute.", startDetachedUpdate()
+		return "Updating. spillup restarts in a minute.", cliBackend{}.StartUpdate(false)
 	case "restart":
 		return "Restarting spillup. This page reconnects in a few seconds.", cliBackend{}.RestartService()
 	}

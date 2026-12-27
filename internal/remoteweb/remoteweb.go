@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/darkyeg/spinup/internal/atomicfile"
 	"github.com/darkyeg/spinup/internal/release"
 	"github.com/darkyeg/spinup/internal/sysproc"
 )
@@ -106,7 +107,7 @@ func (i Install) Download(ctx context.Context) (string, error) {
 		if err := os.WriteFile(path+".new", content, mode); err != nil {
 			return "", err
 		}
-		if err := os.Rename(path+".new", path); err != nil {
+		if err := atomicfile.ReplaceProgram(path+".new", path); err != nil {
 			return "", err
 		}
 	}

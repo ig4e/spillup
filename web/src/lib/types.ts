@@ -281,8 +281,21 @@ export interface UpdateState {
   current: string;
   latest?: string;
   auto: boolean;
+  t3?: boolean;
   system?: string[];
   system_managed?: boolean;
+}
+
+export interface UpdateProgress {
+  phase?: string;
+  step?: number;
+  total?: number;
+  /** How much of a download is here, 0 to 1. */
+  part?: number;
+  running: boolean;
+  done: boolean;
+  failed?: string[];
+  version?: string;
 }
 
 export interface SignIn {

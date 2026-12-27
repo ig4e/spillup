@@ -97,7 +97,11 @@ func (s Share) List(p string) (Listing, error) {
 		if private(e.Name()) {
 			continue
 		}
-		info, err := root.Stat(filepath.Join(name, e.Name()))
+		// The listing knows each file already. Opening them one by one has a virus scanner look into every one.
+		info, err := e.Info()
+		if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			info, err = root.Stat(filepath.Join(name, e.Name()))
+		}
 		if err != nil || !info.IsDir() && !info.Mode().IsRegular() {
 			continue
 		}

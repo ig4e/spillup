@@ -122,7 +122,7 @@ func (*fakeBackend) RolloutPlan(context.Context) (FleetPreview, error) {
 	return FleetPreview{Output: "fleet preview"}, nil
 }
 func (*fakeBackend) StartRollout(context.Context, string) error                { return nil }
-func (*fakeBackend) StartUpdate() error                                        { return nil }
+func (*fakeBackend) StartUpdate(bool) error                                    { return nil }
 func (*fakeBackend) SetAutoUpdate(bool) error                                  { return nil }
 func (*fakeBackend) SSHState(context.Context) SSHState                         { return SSHState{} }
 func (*fakeBackend) SetAccess(bool, bool) error                                { return nil }
@@ -288,3 +288,4 @@ func (*fakeBackend) Power(context.Context, power.Action) error { return nil }
 func (*fakeBackend) SetDeviceHTTPS(context.Context, bool) error { return nil }
 func (*fakeBackend) Wake(context.Context, string, string) error { return nil }
 func (*fakeBackend) WakeCall([]string) error                    { return nil }
+func (*fakeBackend) UpdateProgress() UpdateProgress             { return UpdateProgress{} }

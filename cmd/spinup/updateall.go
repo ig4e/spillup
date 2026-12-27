@@ -23,12 +23,12 @@ func systemManaged() bool {
 
 // updateT3 updates T3 Code and restarts its service, unless the service started this update: restarting
 // T3 stops its running agent turns, so that waits for an update you start.
-func updateT3(ctx context.Context, auto bool) error {
+func updateT3(ctx context.Context, leave bool) error {
 	t3, err := t3code.Find()
 	if err != nil {
 		return nil
 	}
-	if auto {
+	if leave {
 		step("T3 Code: left for an update you start (restarting it stops running agents)")
 		return nil
 	}
@@ -40,10 +40,11 @@ func updateRemote(ctx context.Context, auto bool) error {
 	in := remoteInstall()
 	if in.Installed() {
 		if rel, err := release.Latest(ctx, remoteweb.Project); err == nil && rel.Version != in.Version() {
+			before := in.Version()
 			if v, err := in.Download(ctx); err != nil {
 				return err
 			} else {
-				step("moonlight-web %s -> %s (the service picks it up when it restarts)", orNone(in.Version(), "unknown"), v)
+				step("moonlight-web %s -> %s (the service picks it up when it restarts)", orNone(before, "unknown"), v)
 			}
 		} else if err == nil {
 			step("moonlight-web %s is the latest", rel.Version)

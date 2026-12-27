@@ -44,6 +44,11 @@
 .monitor-search svg { width: 15px; height: 15px; flex: none }
 .monitor-search input { flex: 1; width: 100%; min-width: 0; background: transparent; color: var(--foreground); font-size: 13px; outline: none }
 .monitor-search:focus-within { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 60%, transparent) }
+/* A narrow window has room for the glass alone; it opens over its neighbour, so nothing else moves. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .monitor-search { flex: 0 0 36px; padding: 0 10.5px; overflow: hidden }
+  .monitor-search:is(:focus-within, :has(input:not(:placeholder-shown))) { z-index: 1; flex-basis: 190px; margin-left: -154px; background: linear-gradient(var(--fill), var(--fill)), var(--background) }
+}
 
 .facts { margin: 0 }
 .facts > div { display: flex; height: 36px; align-items: center; justify-content: space-between; gap: 16px; font-size: 14px }

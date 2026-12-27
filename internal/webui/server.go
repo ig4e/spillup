@@ -91,7 +91,8 @@ type Backend interface {
 
 	// UpdateState, StartUpdate and SetAutoUpdate keep spillup itself up to date.
 	UpdateState(ctx context.Context) Update
-	StartUpdate() error
+	StartUpdate(t3 bool) error
+	UpdateProgress() UpdateProgress
 	StartRollout(context.Context, string) error
 	RolloutPlan(context.Context) (FleetPreview, error)
 	SetAutoUpdate(auto bool) error
@@ -326,6 +327,7 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	change("ssh/sync", s.serveSSHSync)
 
 	read("update", s.serveUpdateState)
+	read("update/progress", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, s.b.UpdateProgress()) })
 	read("update/fleet", s.serveRolloutPlan)
 	change("update", s.serveUpdate)
 	change("update/rollout", s.serveRollout)
