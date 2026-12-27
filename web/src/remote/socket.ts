@@ -68,7 +68,7 @@ export async function connectSocket(o: StreamOptions): Promise<Connection> {
     socket.send(message);
   });
   socket.onopen = () => socket.send(JSON.stringify({ Request: {
-    host_id: o.hostId, app_id: o.appId, width: o.width, height: o.height, fps: 60, bitrate: 10_000,
+    host_id: o.hostId, app_id: o.appId, width: o.width, height: o.height, fps: o.fps, bitrate: o.kbps,
     hdr: false, local_audio_play_mode: false, supported_codecs: 1, preferred_codecs: 1,
   } }));
   socket.onclose = () => fail("The relay disconnected.");

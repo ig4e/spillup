@@ -1,4 +1,5 @@
-import { AlertDialog, toast } from "@heroui/react";
+import { AlertDialog } from "@heroui/react";
+import { toast } from "../lib/toast";
 import { CircleX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "../components/Button";
@@ -392,7 +393,7 @@ function EndDialog({ process, machine, available, onClose }: { process: Process 
             <Button variant="tertiary" isDisabled={!!busy} onPress={() => onClose(false)}>
               Cancel
             </Button>
-            <Button variant="danger-soft" isPending={busy === "force"} isDisabled={!!busy || !available} onPress={() => void end(true)}>
+            <Button variant="danger" isPending={busy === "force"} isDisabled={!!busy || !available} onPress={() => void end(true)}>
               <>Force Quit</>
             </Button>
             <Button isPending={busy === "quit"} isDisabled={!!busy || !available} onPress={() => void end(false)}>

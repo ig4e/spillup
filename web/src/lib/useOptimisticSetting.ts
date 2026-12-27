@@ -1,4 +1,4 @@
-import { toast } from "@heroui/react";
+import { toast } from "./toast";
 import { useMutation, useMutationState } from "@tanstack/react-query";
 import type { DashboardRead } from "./api";
 import { useRemote } from "./hooks";

@@ -1,3 +1,4 @@
+import { LoadingRow } from "./Progress";
 import { useState } from "react";
 import { Button } from "./Button";
 import { Group, Row } from "./ui";
@@ -35,7 +36,7 @@ function Observations() {
       ) : null}
       <Group footer="This machine keeps its last 400 observed health changes. Times show when a state was first and last observed.">
         {history.error ? <Row title="Couldn't read machine health" subtitle={history.error.message} /> : null}
-        {history.loading ? <Row title="Reading health history…" /> : null}
+        {history.loading ? <LoadingRow>Reading health history…</LoadingRow> : null}
         {history.data && !history.error && filtered.length === 0 ? <Row title="No health observations yet" subtitle="The accounts service records observations while it runs." /> : null}
         {filtered.slice(0, limit).map(event => (
           <Row key={event.since + event.machine + event.check} title={event.machine + " · " + event.check} value={event.state}

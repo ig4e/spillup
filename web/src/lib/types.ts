@@ -19,6 +19,88 @@ export interface Account {
   refreshed: string;
 }
 
+export type Capability = "dashboard" | "control" | "terminal" | "files" | "desktop" | "clipboard";
+export type AccessMode = "trust" | "local" | "once" | "always" | "off";
+
+export interface AccessState {
+  machine: string;
+  modes: Record<Capability, AccessMode>;
+  waiting: { id: string; device: string; capability: Capability; asked: string }[];
+  remembered: { device: string; capability: Capability; since: string }[];
+  editable: boolean;
+}
+
+export interface FileEntry {
+  name: string;
+  folder?: boolean;
+  size?: number;
+  modified: string;
+}
+
+export interface FileListing {
+  path: string;
+  entries: FileEntry[];
+  more?: number;
+}
+
+export type T3Startup = "service" | "app" | "off";
+
+/** T3 Code's own count of what agents used on one machine. */
+export interface T3Usage {
+  buckets: { day: string; provider: string; model: string; input: number; cached: number; written: number; output: number; cost_usd: number; sessions: number; requests: number }[];
+  incomplete?: string[];
+  refreshing?: boolean;
+  sources: string[];
+}
+
+export interface ToolUse {
+  days: Record<string, { tools: Record<string, number>; servers: Record<string, number> }>;
+  updated: string;
+  reading: boolean;
+  progress: number;
+}
+
+export interface CheckAction {
+  kind: "run" | "repair" | "open" | "page";
+  label: string;
+  target?: string;
+}
+
+export interface T3Client {
+  id: string;
+  kind: "phone" | "tablet" | "desktop" | "agents";
+  label?: string;
+  os?: string;
+  device?: string;
+  connected?: boolean;
+  since: string;
+  last_used?: string;
+  expires: string;
+}
+
+export interface T3Link {
+  environment_id: string;
+  label: string;
+  device?: string;
+  urls: string[];
+  access: string;
+  status: string;
+  last_used?: string;
+  expires: string;
+}
+
+export interface T3Links {
+  clients: T3Client[];
+  links: T3Link[];
+  codes: { id: string; label?: string; expires: string }[];
+}
+
+export interface T3Code {
+  code: string;
+  id?: string;
+  expires?: string;
+}
+
 export interface Report {
   name: string;
   hold: Hold;
@@ -32,6 +114,7 @@ export interface Report {
   proxy_running: boolean;
   managed_proxy_port?: number;
   waiting?: string;
+  recovering?: boolean;
   in_flight?: number;
   accounts?: Account[];
   peers?: Peer[];
@@ -89,7 +172,7 @@ export interface Machines {
 export type Level = "ok" | "warn" | "fail";
 
 export interface Doctor {
-  sections: { title: string; checks: { id?: string; level: Level; label: string; fix?: string }[] }[];
+  sections: { title: string; checks: { id?: string; level: Level; label: string; fix?: string; action?: CheckAction }[] }[];
   failures: number;
 }
 
@@ -180,6 +263,9 @@ export interface T3State {
   port?: number;
   environment_id?: string;
   linked?: string;
+  linking_on?: boolean;
+  startup?: T3Startup;
+  has_app?: boolean;
   problem?: string;
 }
 

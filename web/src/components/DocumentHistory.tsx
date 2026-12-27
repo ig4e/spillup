@@ -1,4 +1,5 @@
-import { Modal, toast } from "@heroui/react";
+import { Modal } from "@heroui/react";
+import { toast } from "../lib/toast";
 import { History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, read } from "../lib/api";

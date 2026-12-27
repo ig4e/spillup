@@ -213,7 +213,7 @@ function SharedList({ skills, library, reload, savingMode, setMode, manage }: {
             <span>{selected.length} selected</span>
             <Button
               size="sm"
-              variant="danger-soft"
+              variant="danger"
               isDisabled={!selected.length}
               isPending={pending === "remove"}
               onPress={() =>
@@ -375,7 +375,7 @@ function AddSkills({ isOpen, onOpenChange, onAdded, canManageScope }: { canManag
             </Switch>
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close" variant="secondary">
+            <Button variant="secondary" onPress={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button isDisabled={!valid} isPending={pending === "add"} onPress={submit}>

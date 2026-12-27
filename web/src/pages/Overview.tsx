@@ -1,75 +1,46 @@
-import { Alert } from "@heroui/react";
 import { SetupPreview } from "../components/SetupPreview";
 import { Button } from "../components/Button";
-import { Crown, KeyRound, RefreshCw, Users } from "lucide-react";
+import { Crown, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
 import { useOverview } from "../App";
-import { Choice, Dot, Group, GroupSkeleton, IconTile, LargeTitle, Mono, Row, holdName, openPage, osName, pageHref } from "../components/ui";
-import { OsTile } from "../components/brand";
+import { Choice, Group, GroupSkeleton, IconTile, LargeTitle, Row } from "../components/ui";
+import { Board, BoardActions, useBoard, type Widget } from "../components/Board";
+import { AccountsWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, MachinesWidget, ToolsWidget, UsageWidget } from "../components/widgets";
 import { OverviewActivity } from "../components/OverviewActivity";
 import { TaskLog } from "../components/TaskProgress";
 import { api } from "../lib/api";
-import { secondsAgo } from "../lib/format";
-import { useQuery, useTaskProgress } from "../lib/hooks";
+import type { Placed } from "../lib/board";
+import { useTaskProgress } from "../lib/hooks";
 import type { Overview } from "../lib/types";
 
 export function OverviewPage() {
   const overview = useOverview();
   if (overview.data && !overview.data.installed) return <NotSetUp />;
-  return <>
-    <LargeTitle title="Overview" />
-    {overview.data ? <InstalledOverview host={overview.data} stale={!!overview.refreshError} /> : overview.loading ? <GroupSkeleton rows={4} /> : <Group><Row title="Machine status unavailable" subtitle={overview.error?.message} /></Group>}
-  </>;
+  if (!overview.data) return <><LargeTitle title="Home" />{overview.loading ? <GroupSkeleton rows={4} /> : <Group><Row title={overview.error?.message ?? "This machine didn’t answer"} accessory={<Button variant="secondary" onPress={overview.reload}>Try Again</Button>} /></Group>}</>;
+  return <Home host={overview.data} />;
 }
 
-function InstalledOverview({ host, stale }: { host: Overview; stale: boolean }) {
-  const machines = useQuery(api.localManagedMachines, 15_000);
-  const skills = useQuery(api.skills);
-  const report = host.service;
-  const holder = report?.leading ? host.name : report?.leader;
-  const status = !report ? "Unavailable" : report.waiting ? "Waiting" : report.starting ? "Starting" :
-    report.leading ? (report.proxy_running ? "Serving here" : "Proxy stopped") : holder ? "Using shared accounts" : "Awaiting holder";
-  const healthy = !!report && !report.waiting && !report.starting && (report.leading ? report.proxy_running : !!holder);
-  const all = machines.data?.machines ?? [];
+const original: Placed[] = [
+  { id: "accounts", size: "m" }, { id: "checks", size: "m" }, { id: "load", size: "l" }, { id: "machines", size: "l" }, { id: "usage", size: "m" }, { id: "limits", size: "m" }, { id: "links", size: "m" },
+];
 
+/** Your fleet at a glance: widgets you arrange yourself. */
+function Home({ host }: { host: Overview }) {
+  const widgets: Widget[] = [
+    { id: "accounts", title: "Accounts", sizes: ["m", "l"], render: () => <AccountsWidget host={host} /> },
+    { id: "checks", title: "Doctor", sizes: ["m", "s"], render: () => <ChecksWidget /> },
+    { id: "load", title: "This Machine", sizes: ["l"], render: () => <OverviewActivity host={host} /> },
+    { id: "machines", title: "Machines", sizes: ["l", "m"], render: () => <MachinesWidget /> },
+    { id: "usage", title: "AI Usage", sizes: ["m", "l"], render: () => <UsageWidget /> },
+    { id: "limits", title: "Limits", sizes: ["m", "l"], render: () => <LimitsWidget /> },
+    { id: "links", title: "T3 Code Links", sizes: ["m", "s"], render: () => <LinksWidget /> },
+    { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], render: () => <DownloadsWidget /> },
+    { id: "tools", title: "Most Used Tools", sizes: ["m", "l"], render: () => <ToolsWidget /> },
+  ];
+  const board = useBoard("home", widgets, original);
   return <>
-    {host.service_problem || report?.waiting ? (
-      <Alert status={host.service_problem ? "danger" : "warning"} className="mb-4">
-        <Alert.Indicator /><Alert.Content>
-          <Alert.Title>{host.service_problem ? "Accounts service unavailable" : "Accounts service waiting"}</Alert.Title>
-          <Alert.Description>{host.service_problem || report?.waiting}</Alert.Description>
-        </Alert.Content>
-      </Alert>
-    ) : null}
-    <OverviewActivity host={host} />
-    <section className="mb-5 min-w-0" aria-label="Accounts service">
-      <div className="overview-service-heading">
-        <h2 className="flex-1 text-[16px] font-semibold">Accounts service</h2>
-        <a className="overview-link" href={pageHref("/accounts")} onClick={event => openPage(event, "/accounts")}>Accounts</a>
-      </div>
-      <div className="group-list overflow-hidden rounded-xl bg-surface">
-        <Row icon={<IconTile icon={KeyRound} color={healthy && !stale ? "green" : "gray"} />}
-          title={holder || "No account holder reported"}
-          subtitle={stale ? "Last reported holder" : "Account holder"}
-          accessory={<span className="flex items-center gap-1.5 text-right text-xs text-muted"><Dot tone={stale ? "muted" : healthy ? "success" : "warning"} />{status}</span>} />
-        <Row title="Proxy endpoint" value={host.router_url ? <Mono copy>{host.router_url}</Mono> : "Unavailable"} />
-        {report ? <Row title="Requests on this machine" value={report.in_flight ?? 0} /> : null}
-        {report?.leading ? <Row title="Shared logins" value={report.accounts?.length ?? 0} /> :
-          report?.synced ? <Row title="Last account sync" value={secondsAgo(report.synced.seconds_ago)} /> : null}
-      </div>
-    </section>
-
-    <Group title="Managed machines" footer={machines.refreshError ? "Showing the last verified machine list." : undefined}>
-      {all.length ? all.map(m => <Row key={m.name} icon={<OsTile os={m.os} />} title={m.name}
-        subtitle={[osName(m.os), m.ip].filter(Boolean).join(" · ")}
-        value={m.hold ? holdName[m.hold] : "Managed"} />) :
-        <Row title={machines.loading ? "Checking machines…" : machines.error ? "Machine list unavailable" : "No managed machines reported"} />}
-    </Group>
-    <Group title="Library">
-      <Row title="Shared skills" value={skills.data?.shared.filter(s => !s.private).length ?? "—"}
-        subtitle={skills.data ? `Estimated ${skills.data.token_estimate.toLocaleString()} tokens` : skills.error ? "Library unavailable" : undefined}
-        to="/skills" />
-    </Group>
+    <LargeTitle title="Home" actions={<BoardActions board={board} />} />
+    <Board board={board} />
   </>;
 }
 

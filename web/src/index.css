@@ -38,7 +38,6 @@
   --group-edge: transparent;
   --radius: 0.625rem;
   --tooltip-delay: 400ms;
-  --skeleton-animation: none;
 }
 
 .dark,
@@ -103,32 +102,80 @@ body {
   left: 56px;
 }
 
-/* The bar across the top while an action runs, as in Safari's address bar. */
-.busy-bar {
-  position: fixed;
-  inset: 0 0 auto 0;
-  height: 2px;
-  z-index: 60;
-  overflow: hidden;
-  pointer-events: none;
-}
-.busy-bar::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 35%;
-  background: var(--accent);
-  border-radius: 2px;
-  animation: busy-slide 1.1s ease-in-out 150ms infinite backwards;
-}
-@keyframes busy-slide {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(300%);
-  }
-}
+/* The line across the top while something runs or loads for the first time. */
+.busy-bar { position: fixed; inset: 0 0 auto; z-index: 90; pointer-events: none; animation: appear 0.2s 0.25s both }
+.busy-bar .progress-line { height: 3px; border-radius: 0; background: transparent }
+@keyframes appear { from { opacity: 0 } }
+
+.progress-line { position: relative; height: 5px; overflow: hidden; border-radius: 999px; background: color-mix(in oklab, currentColor 12%, transparent) }
+.progress-line > span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) }
+.progress-line--success > span { background: var(--success) }
+.progress-line--danger > span { background: var(--danger) }
+.progress-line--open > span { width: 38%; animation: sweep 1.25s ease-in-out infinite }
+@keyframes sweep { from { transform: translateX(-105%) } to { transform: translateX(270%) } }
+
+.step-mark { position: relative; width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid color-mix(in oklab, currentColor 30%, transparent) }
+.step-mark--done { border-color: var(--success); background: var(--success) }
+.step-mark--done::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0; rotate: 42deg }
+.step-mark--now { border-top-color: var(--accent); animation: turn 0.8s linear infinite }
+.step-mark--failed { border-color: var(--danger); background: var(--danger) }
+@keyframes turn { to { rotate: 1turn } }
+
+.field { min-height: 40px; padding: 8px 12px; border: 0; border-radius: 12px; background: color-mix(in oklab, currentColor 9%, transparent); color: inherit; font-size: 16px; outline: none }
+.field:focus-visible { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 60%, transparent) }
+.round-icon { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; outline: none }
+.round-icon svg { width: 14px; height: 14px }
+.round-icon:hover { background: color-mix(in oklab, currentColor 10%, transparent) }
+.round-icon:focus-visible { box-shadow: 0 0 0 2px var(--accent) }
+@media (pointer: coarse) { .round-icon { width: 36px; height: 36px } }
+
+.spotlight { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: center; align-items: flex-start; padding-top: max(14dvh, 60px); background: color-mix(in oklab, var(--background) 55%, transparent); animation: appear 0.15s }
+.access-requests { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 60; display: grid; gap: 14px; width: min(30rem, calc(100% - 24px)); translate: -50%; padding: 16px 18px; border-radius: 26px; background: var(--overlay); box-shadow: var(--glass-shadow), 0 20px 60px rgb(0 0 0 / 0.25) }
+
+.key-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 10px; background: color-mix(in oklab, var(--surface-tertiary) 92%, transparent); color: var(--foreground) }
+.key-bar button { display: grid; place-items: center; flex: none; min-width: 42px; height: 38px; padding-inline: 11px; border-radius: 9px; background: var(--surface); font-size: 14px; white-space: nowrap; user-select: none; -webkit-user-select: none; touch-action: manipulation }
+.key-bar button:active, .key-bar button[aria-pressed="true"] { background: var(--accent); color: white }
+.key-bar svg { width: 18px; height: 18px }
+
+.host-card { min-width: 0; padding: 18px; border-radius: 26px; background: var(--surface) }
+
+.link-tree { margin: 0; padding: 14px 10px }
+.link-node { position: absolute; display: grid; justify-items: center; gap: 5px; width: 26%; translate: -50% -50%; text-align: center; font-size: 12px; font-weight: 600; line-height: 1.2 }
+.link-node > span:last-child { max-width: 100%; overflow-wrap: anywhere; padding: 1px 6px; border-radius: 8px; background: var(--surface) }
+
+/* Widgets, as on an iPhone's Home Screen: two across on a phone, four on a computer. */
+.board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch }
+.widget { position: relative; min-width: 0; grid-column: span 2; border-radius: 26px; background: var(--surface); transition: transform 0.25s cubic-bezier(0.3, 1.3, 0.5, 1), opacity 0.2s }
+.widget-body { padding: 16px 18px }
+.widget--s { grid-column: span 1 }
+.widget-figure { font-size: clamp(22px, 5.5vw, 30px); font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums }
+.board--editing .widget { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; animation: jiggle 0.3s ease-in-out infinite alternate }
+.board--editing .widget:nth-child(2n) { animation-delay: -0.14s; animation-duration: 0.34s }
+.board--editing .widget-body { opacity: 0.55 }
+.board--editing .widget--dragging { z-index: 2; cursor: grabbing; animation: none; transform: scale(1.04); box-shadow: 0 18px 50px rgb(0 0 0 / 0.25) }
+@keyframes jiggle { from { rotate: -0.35deg } to { rotate: 0.35deg } }
+.widget-tools { position: absolute; inset: -8px -6px auto; display: flex; gap: 6px }
+.widget-tools button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--foreground); color: var(--background); box-shadow: 0 2px 8px rgb(0 0 0 / 0.2) }
+.widget-tools button:disabled { opacity: 0.35 }
+.widget-tools svg { width: 15px; height: 15px }
+@media (min-width: 64rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px } .widget--l { grid-column: span 4 } }
+
+:root, .light { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600; --series-5: #ee7fac; --series-other: #a5a5aa }
+.dark { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-5: #e24d8b; --series-other: #77777c }
+.usage-chart { margin: 0; padding-top: 12px }
+.usage-plot { position: relative; display: flex; align-items: flex-end; border-bottom: 1px solid var(--separator); border-top: 1px dashed var(--separator) }
+.usage-max { position: absolute; bottom: 100%; right: 0; padding-bottom: 1px; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none }
+.usage-day { display: flex; flex: 1; min-width: 0; height: 100%; align-items: flex-end; justify-content: center; padding-inline: 1px; outline: none }
+.usage-day > span { display: flex; flex-direction: column; gap: 2px; width: min(100%, 26px); min-height: 0 }
+.usage-day i { display: block; flex-basis: 0; min-height: 1px }
+.usage-day i:first-child { border-radius: 4px 4px 0 0 }
+.usage-plot:has([data-on]) .usage-day:not([data-on]) { opacity: 0.4 }
+.usage-axis { display: flex; margin-top: 5px; font-size: 10px; color: var(--muted) }
+.usage-axis span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; display: flex; justify-content: center }
+.usage-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; min-height: 20px; margin-top: 10px; font-size: 12px }
+.usage-legend span { display: inline-flex; align-items: center; gap: 5px }
+.usage-legend i { width: 8px; height: 8px; border-radius: 3px }
+.usage-legend b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums }
 
 /* A solid base also serves browsers without backdrop filtering. */
 .glass-sidebar {
@@ -155,7 +202,7 @@ body {
 .page-header--bleed {
   margin: -20px -20px 12px;
 }
-.page-heading, .page-actions, .viewed-machine-name {
+.page-heading, .page-actions {
   display: flex;
   min-width: 0;
   align-items: center;
@@ -194,23 +241,6 @@ body {
 }
 .page-actions { grid-area: 1 / 3; flex-wrap: wrap; justify-content: flex-end }
 .page-views { grid-area: 1 / 2; min-width: 0 }
-.viewed-machine {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
-  min-width: 0;
-  margin-top: 4px;
-  padding-top: 3px;
-  border-top: 1px solid var(--group-edge);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.3;
-}
-.viewed-machine strong { color: var(--foreground); font-weight: 600 }
-.viewed-machine button { padding: 6px 10px; border-radius: 999px; color: var(--foreground); font-weight: 600; white-space: nowrap }
-.viewed-machine button:hover { background: var(--surface-secondary) }
 .connection-status, .connection-alert {
   position: fixed;
   right: 20px;
@@ -270,33 +300,6 @@ body {
   background: #636366 !important;
 }
 
-/* macOS segmented control: a faint track; the chosen segment is raised (white in light mode, a lighter
-   gray in dark mode), the others are plain text. */
-.segmented {
-  background: rgb(0 0 0 / 0.06);
-}
-.segment {
-  color: var(--foreground);
-  transition: background-color 0.15s, box-shadow 0.15s;
-}
-.segment:not(.segment--on):hover {
-  background: rgb(0 0 0 / 0.04);
-}
-.segment--on {
-  background: #ffffff;
-  box-shadow: 0 0.5px 0 rgb(0 0 0 / 0.04), 0 1px 2.5px rgb(0 0 0 / 0.14);
-}
-.dark .segmented {
-  background: rgb(255 255 255 / 0.07);
-}
-.dark .segment:not(.segment--on):hover {
-  background: rgb(255 255 255 / 0.05);
-}
-.dark .segment--on {
-  background: rgb(255 255 255 / 0.2);
-  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.3);
-}
-
 /* On a phone the window is iOS 26's grouped background: light gray (black in dark mode) with white cells. */
 @media (width < 64rem) {
   :root,
@@ -334,6 +337,8 @@ body {
   }
 
   html { -webkit-tap-highlight-color: transparent; scroll-padding-top: 64px }
+  /* Glass draws a little past its control; at the screen's edge that must not widen the page. */
+  html, body { overflow-x: clip }
   .dashboard-shell {
     --page-left: max(16px, env(safe-area-inset-left));
     --page-right: max(16px, env(safe-area-inset-right));
@@ -347,33 +352,6 @@ body {
 
   /* Inset grouped lists and cards have iOS 26's softer corners. */
   .group-list, main .rounded-xl.bg-surface { border-radius: 22px }
-
-  /* Liquid Glass: a clear, saturated blur of what is behind, a bright specular rim and a soft drop shadow. */
-  .glass-tabbar,
-  .glass-button,
-  .nav-actions button:not(.button),
-  .nav-actions .button:not(.button--primary):not(.button--danger) {
-    background: var(--surface);
-    box-shadow:
-      inset 1px 1px 0 -0.5px var(--glass-rim),
-      inset -1px -1px 0 -0.5px var(--glass-rim),
-      inset 0 0 0 0.5px var(--glass-shade),
-      var(--glass-drop);
-  }
-  .glass-button,
-  .nav-actions button {
-    --glass-drop: 0 2px 10px rgb(0 0 0 / 0.08), 0 0.5px 1.5px rgb(0 0 0 / 0.08);
-  }
-  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .glass-tabbar,
-    .glass-button,
-    .nav-actions button:not(.button),
-    .nav-actions .button:not(.button--primary):not(.button--danger) {
-      background: var(--glass-tint);
-      -webkit-backdrop-filter: blur(12px) saturate(190%) brightness(1.04);
-      backdrop-filter: blur(12px) saturate(190%) brightness(1.04);
-    }
-  }
 
   /* The navigation bar is clear over the large title; once content scrolls under it, the edge softly blurs and fades,
      as iOS 26's scroll edge effect does. */
@@ -426,34 +404,6 @@ body {
     transition: opacity 0.2s, transform 0.25s;
   }
   .nav-bar[data-scrolled] .nav-title { opacity: 1; transform: none }
-  .nav-back {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    color: var(--foreground);
-    transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
-  }
-  .nav-back svg { width: 24px; height: 24px; margin-left: -2px }
-  .nav-back:active, .nav-actions .button:active { transform: scale(0.92) }
-  .nav-actions .button {
-    flex: none;
-    white-space: nowrap;
-    min-height: 44px;
-    min-width: 44px;
-    padding-inline: 16px;
-    border-radius: 999px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--foreground);
-    transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
-  }
-  .nav-actions .button--primary { color: var(--accent-foreground); box-shadow: 0 2px 10px color-mix(in oklab, var(--accent) 35%, transparent) }
-  .nav-actions .button--icon { padding: 0; width: 44px }
-  .nav-actions button:not(.button) { width: 44px; height: 44px }
-  .nav-actions button:not(.button):disabled { opacity: 0.45 }
-  .nav-actions .button svg { width: 19px; height: 19px }
   .nav-large-title {
     min-width: 0;
     padding-top: 6px;
@@ -463,86 +413,29 @@ body {
     letter-spacing: 0.01em;
     overflow-wrap: anywhere;
   }
-  .viewing-pill {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    margin-top: 10px;
-    padding: 4px 4px 4px 14px;
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--accent) 12%, var(--surface));
-    color: var(--foreground);
-    font-size: 14px;
-  }
-  .viewing-pill strong { font-weight: 600 }
-  .viewing-pill button {
-    min-height: 36px;
-    padding-inline: 14px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--accent-foreground);
-    font-weight: 600;
-  }
-
-  /* Under a large title the segmented control spans the width as a capsule, as in iOS 26. */
-  .nav-center { margin-top: 14px }
-  .nav-center .segmented, .nav-center .tabs__list-container {
-    display: flex;
-    width: 100%;
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: none;
-    border-radius: 999px !important;
-    padding: 3px;
-    background: rgb(118 118 128 / 0.12) !important;
-  }
-  .nav-center .segment, .nav-center .tabs__tab {
-    flex: 1 0 auto;
-    height: 36px !important;
-    padding-inline: 10px !important;
-    border-radius: 999px !important;
-    font-size: 14px !important;
-    font-weight: 500;
-  }
-  .nav-center .segment--on, .nav-center .tabs__indicator {
-    border-radius: 999px !important;
-    box-shadow: 0 3px 8px rgb(0 0 0 / 0.12), 0 0.5px 1px rgb(0 0 0 / 0.08) !important;
-  }
-  .dark .nav-center .segmented, .dark .nav-center .tabs__list-container { background: rgb(118 118 128 / 0.24) !important }
-  .dark .nav-center .segment--on, .dark .nav-center .tabs__indicator { background: #636366 !important }
-  .group-row .segmented { max-width: 100%; overflow-x: auto }
-  .group-row .segment { min-height: 36px; padding-inline: 8px }
+  .nav-center { display: flex; justify-content: safe center; margin-top: 14px; overflow-x: auto; scrollbar-width: none; padding-block: 2px }
 
   /* iOS 26's tab bar: a floating capsule of glass; the chosen tab sits on a lens that springs between tabs. */
   .mobile-dock {
     padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
     padding-bottom: max(env(safe-area-inset-bottom), 14px);
   }
-  .tab-lens {
-    background: var(--glass-lens);
-    box-shadow: inset 0 0 0 0.5px var(--glass-shade);
-    transition: transform 0.45s cubic-bezier(0.3, 1.35, 0.45, 1);
-  }
-  .tab-item svg, .tab-item span { transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) }
-  .tab-item:active svg { transform: scale(0.86) }
-  .tab-active { color: var(--accent) }
   .connection-alert, .connection-status { right: var(--page-right); bottom: calc(84px + env(safe-area-inset-bottom)) }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab-lens, .glass-sidebar, .segment, .nav-title, .nav-bar::before { transition: none !important }
-  .busy-bar::after { width: 100%; animation: none }
+  .glass-sidebar, .nav-title, .nav-bar::before, .widget, .progress-line > span { transition: none !important }
+  .board--editing .widget, .busy-bar, .spotlight { animation: none }
+  .progress-line--open > span { width: 100%; animation: pulse 2s ease-in-out infinite }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .glass-sidebar, .glass-toolbar, .glass-tabbar, .glass-button, .nav-actions .button:not(.button--primary), .nav-bar::before {
+  .glass-sidebar, .glass-toolbar, .nav-bar::before {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: var(--surface) !important;
     box-shadow: inset 0 0 0 1px var(--separator) !important;
   }
   .nav-bar::before { -webkit-mask-image: none; mask-image: none; inset: 0 }
-  .tab-lens { background: var(--surface-secondary); box-shadow: inset 0 0 0 1px var(--muted) }
   .mobile-dock a[aria-current="page"] { text-decoration: underline; text-underline-offset: 2px }
 }
 

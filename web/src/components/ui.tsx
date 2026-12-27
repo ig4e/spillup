@@ -1,9 +1,14 @@
-import { Skeleton, Spinner, Switch } from "@heroui/react";
-import { Button } from "./Button";
-import { Apple, Check, ChevronLeft, ChevronRight, Copy, Eye, Laptop, Monitor, Server, Smartphone, type LucideIcon } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { currentRemote, setRemote } from "../lib/api";
-import { navigate, useDesktop, useRemote } from "../lib/hooks";
+import { Skeleton, Spinner } from "@heroui/react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { ChoiceMenu } from "./Menu";
+import { Apple, Check, ChevronLeft, ChevronRight, Copy, Laptop, Monitor, Server, Smartphone, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { api, currentRemote, setRemote } from "../lib/api";
+import { copyText } from "../lib/clipboard";
+import { navigate, useDesktop, useQuery, useRemote } from "../lib/hooks";
+import { aboutOneMachine } from "../lib/scope";
 import type { Hold } from "../lib/types";
 
 /** Apple's system colors, for the rounded icon tiles in front of rows. */
@@ -47,13 +52,34 @@ interface TitleProps {
 /** Where the phone's back button goes from this page; null on the pages the tab bar opens. */
 export const BackAction = createContext<(() => void) | null>(null);
 
+/** The place the open page has in the dashboard: its sibling views, and whether it is about one machine. */
+export interface Place { path: string; views: { path: string; label: string }[]; oneMachine: boolean }
+export const PlaceContext = createContext<Place | null>(null);
+
 /** The page's title: a toolbar on the desktop, an iOS navigation bar over a large title on a phone. */
 export function LargeTitle(props: TitleProps) {
   return useDesktop() ? <Toolbar {...props} /> : <NavBar {...props} />;
 }
 
-function Toolbar({ title, subtitle, actions, center, bleed }: TitleProps) {
+function Views() {
+  const place = useContext(PlaceContext);
+  if (!place || place.views.length < 2) return null;
+  return <GlassTabs aria-label="Views" value={place.path} onValueChange={navigate} options={place.views.map(v => ({ value: v.path, label: v.label }))} />;
+}
+
+/** On a page about one machine, which one; the page stays and only its machine changes. */
+function MachinePicker() {
+  const place = useContext(PlaceContext);
   const remote = useRemote();
+  const machines = useQuery(api.localManagedMachines, 15_000);
+  const all = machines.data?.machines ?? [];
+  if (!place?.oneMachine || all.length < 2) return null;
+  const self = all.find(m => m.is_self)?.name ?? "";
+  return <ChoiceMenu label="Machine" value={remote ?? self} onChange={name => setRemote(name === self ? null : name)}
+    options={all.map(m => ({ id: m.name, label: m.is_self ? `${m.name} (here)` : m.name }))} />;
+}
+
+function Toolbar({ title, subtitle, actions, center, bleed }: TitleProps) {
   return (
     <>
       <header className={`page-header glass-toolbar ${bleed ? "page-header--bleed" : "toolbar-span"}`}>
@@ -64,18 +90,10 @@ function Toolbar({ title, subtitle, actions, center, bleed }: TitleProps) {
           </div>
           <h1>{title}</h1>
         </div>
-        {center ? <div className="page-views">{center}</div> : null}
-        {actions ? <div className="page-actions">{actions}</div> : null}
-        {remote ? (
-          <div className="viewed-machine">
-            <span className="viewed-machine-name" title={remote}>
-              <Eye aria-hidden="true" className="size-3.5 shrink-0" />
-              <span className="min-w-0 truncate">Viewing <strong>{remote}</strong></span>
-            </span>
-            <button type="button" aria-label="Back to this machine" onClick={() => setRemote(null)}>Exit view</button>
-          </div>
-        ) : null}
+        <div className="page-views"><Views /></div>
+        <div className="page-actions"><MachinePicker />{actions}</div>
       </header>
+      {center ? <div className="mb-5 flex justify-center">{center}</div> : null}
       {subtitle ? <p className="mb-5 max-w-2xl text-sm leading-relaxed text-muted">{subtitle}</p> : null}
     </>
   );
@@ -84,33 +102,24 @@ function Toolbar({ title, subtitle, actions, center, bleed }: TitleProps) {
 /** iOS 26's navigation bar: glass controls float over the page, and the large title hands over to a small one as it scrolls away. */
 function NavBar({ title, subtitle, actions, center, bleed }: TitleProps) {
   const back = useContext(BackAction);
-  const remote = useRemote();
+  const place = useContext(PlaceContext);
   const bar = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const scrolled = useScrolledUnder(heading, bar);
+  const controls = !!back || !!actions || !!place?.oneMachine;
   return (
     <>
-      <header ref={bar} data-scrolled={scrolled || undefined} className={`nav-bar ${bleed ? "nav-bar--bleed" : ""} ${back || actions ? "" : "nav-bar--bare"}`}>
+      <header ref={bar} data-scrolled={scrolled || undefined} className={`nav-bar ${bleed ? "nav-bar--bleed" : ""} ${controls ? "" : "nav-bar--bare"}`}>
         <div className="nav-side">
-          {back ? (
-            <button type="button" aria-label="Back" onClick={back} className="glass-button nav-back">
-              <ChevronLeft strokeWidth={2.4} />
-            </button>
-          ) : null}
+          {back ? <GlassButton size="md" aria-label="Back" onClick={back} className="w-10 !px-0 [&_svg]:size-5"><ChevronLeft strokeWidth={2.4} /></GlassButton> : null}
         </div>
         <div className="nav-title" aria-hidden="true">{title}</div>
-        <div className="nav-side nav-actions">{actions}</div>
+        <div className="nav-side nav-actions"><MachinePicker />{actions}</div>
       </header>
       <div className={bleed ? "mb-3" : "mb-5"}>
         <h1 ref={heading} className="nav-large-title">{title}</h1>
         {subtitle ? <p className="mt-1 text-[15px] leading-snug text-muted">{subtitle}</p> : null}
-        {remote ? (
-          <div className="viewing-pill">
-            <Eye aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">Viewing <strong>{remote}</strong></span>
-            <button type="button" aria-label="Back to this machine" onClick={() => setRemote(null)}>Exit</button>
-          </div>
-        ) : null}
+        {place && place.views.length > 1 ? <div className="nav-center"><Views /></div> : null}
         {center ? <div className="nav-center">{center}</div> : null}
       </div>
     </>
@@ -136,7 +145,7 @@ function useScrolledUnder(target: RefObject<HTMLElement | null>, cover: RefObjec
 export function pageHref(path: string) {
   const url = new URL(path, window.location.origin);
   const remote = currentRemote();
-  if (remote) url.searchParams.set("machine", remote);
+  if (remote && aboutOneMachine(url.pathname)) url.searchParams.set("machine", remote);
   return url.pathname + url.search + url.hash;
 }
 
@@ -146,53 +155,11 @@ export function openPage(event: MouseEvent<HTMLAnchorElement>, path: string) {
   navigate(path);
 }
 
-/** A macOS segmented control: a light track, the chosen segment raised on it. */
-export function Segmented<T extends string>({
-  value,
-  onChange,
-  options,
-  label,
-}: {
-  value: T;
-  onChange: (v: T) => void;
-  options: { id: T; label: ReactNode }[];
-  label: string;
+/** One of a few views or values: the chosen one travels under a lens of glass. */
+export function Segmented<T extends string>({ value, onChange, options, label }: {
+  value: T; onChange: (v: T) => void; options: { id: T; label: ReactNode }[]; label: string;
 }) {
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
-    const index = buttons.indexOf(event.target as HTMLButtonElement);
-    if (index < 0) return;
-    let next: number;
-    switch (event.key) {
-      case "ArrowRight": next = (index + 1) % buttons.length; break;
-      case "ArrowLeft": next = (index - 1 + buttons.length) % buttons.length; break;
-      case "Home": next = 0; break;
-      case "End": next = buttons.length - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    buttons[next].focus();
-    onChange(options[next].id);
-  }
-  return (
-    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="segmented inline-flex items-center rounded-[7px] p-[2px]">
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={o.id === value}
-          tabIndex={o.id === value ? 0 : -1}
-          onClick={() => onChange(o.id)}
-          className={`segment h-[22px] rounded-[5px] px-3 text-[12px] font-medium whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
-            o.id === value ? "segment--on" : ""
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <GlassTabs aria-label={label} value={value} onValueChange={onChange} options={options.map(o => ({ value: o.id, label: o.label }))} />;
 }
 
 /** An inset grouped list, as in System Settings: a heading, rounded rows split by hairlines, a footnote. */
@@ -280,20 +247,18 @@ export function osName(os?: string) {
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Button
-      isIconOnly
-      size="sm"
-      variant="ghost"
+    <button
+      type="button"
       aria-label={label}
-      className="size-7 min-w-7"
-      onPress={async () => {
-        await navigator.clipboard.writeText(value);
+      className="grid size-8 shrink-0 place-items-center rounded-full outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-accent/60 [@media(pointer:coarse)]:size-10"
+      onClick={async () => {
+        if (!(await copyText(value))) return;
         setCopied(true);
         setTimeout(() => setCopied(false), 1400);
       }}
     >
       {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5 text-muted" />}
-    </Button>
+    </button>
   );
 }
 
@@ -335,29 +300,15 @@ export function GroupSkeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** An iOS-style switch. HeroUI only makes it clickable inside Switch.Content, so every switch goes through here. */
-export function Toggle({
-  isSelected,
-  onChange,
-  label,
-  isDisabled,
-  children,
-}: {
-  isSelected: boolean;
-  onChange: (on: boolean) => void;
-  label: string;
-  isDisabled?: boolean;
-  children?: ReactNode;
+/** iOS 26's switch: the knob swells into a lens as it crosses. */
+export function Toggle({ isSelected, onChange, label, isDisabled, children }: {
+  isSelected: boolean; onChange: (on: boolean) => void; label: string; isDisabled?: boolean; children?: ReactNode;
 }) {
   return (
-    <Switch size="sm" aria-label={label} isSelected={isSelected} isDisabled={isDisabled} onChange={onChange}>
-      <Switch.Content>
-        {children}
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
-      </Switch.Content>
-    </Switch>
+    <label className="inline-flex items-center gap-2">
+      {children ?? <span className="sr-only">{label}</span>}
+      <Switch label="" size="md" color="#34c759" checked={isSelected} disabled={isDisabled} onChange={onChange} />
+    </label>
   );
 }
 

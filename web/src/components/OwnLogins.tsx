@@ -1,4 +1,4 @@
-import { toast } from "@heroui/react";
+import { toast } from "../lib/toast";
 import { Button } from "./Button";
 import { LogIn } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -40,7 +40,7 @@ export function OwnLogins() {
     signInRequest.current?.abort();
     signInRequest.current = request;
     const tab = window.open("about:blank", "_blank");
-    let notice: ReturnType<typeof toast> | undefined;
+    let notice: string | undefined;
     const dismiss = () => { if (notice !== undefined) toast.close(notice); };
     request.signal.addEventListener("abort", dismiss, { once: true });
     setBusy(`signin-${p.id}`);
@@ -49,7 +49,7 @@ export function OwnLogins() {
       if (request.signal.aborted) { tab?.close(); return; }
       if (tab) tab.location.href = link.url;
       else window.open(link.url, "_blank");
-      notice = toast(`Finish signing in to ${p.name} in the new tab…`, { isLoading: true, timeout: 0 });
+      notice = toast.loading(`Finish signing in to ${p.name} in the new tab…`);
       for (let i = 0; i < 150; i++) {
         await wait(2000);
         if (request.signal.aborted) return;

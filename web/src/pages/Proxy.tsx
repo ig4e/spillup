@@ -1,4 +1,5 @@
 import { Button } from "../components/Button";
+import { ProgressLine } from "../components/Progress";
 import { ExternalLink, Server } from "lucide-react";
 import { useState } from "react";
 import { useOverview } from "../App";
@@ -32,7 +33,7 @@ export function ProxyPage() {
   const holder = s?.leading ? viewed : s?.leader || "";
 
   const sources: Source[] = [];
-  if (holder && here) {
+  if (holder && here && (s?.leading || holder !== viewed)) {
     sources.push({
       id: "shared",
       machine: holder,
@@ -49,6 +50,7 @@ export function ProxyPage() {
     });
   }
   const source = sources.find((x) => x.id === picked) ?? sources[0];
+  const back = !!s && !s.leading && (s.recovering || s.starting || (!!s.leader && s.leader === viewed));
   const src = source ? `/cpa/${source.id}/${source.via ? `?machine=${encodeURIComponent(source.via)}` : ""}` : "";
   const loading = overview.loading || (remote && local.loading) || own.loading;
   const problem = overview.error?.message ?? data?.service_problem ?? (remote ? local.error?.message : undefined) ?? own.error?.message;
@@ -78,7 +80,14 @@ export function ProxyPage() {
         </p>
       ) : null}
 
-      {!source && loading ? <GroupSkeleton rows={2} /> : !source && problem ? (
+      {back && source?.id !== "own" ? (
+        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[18px] bg-surface px-6 text-center">
+          <h2 className="text-[19px] font-semibold">Bringing CLIProxyAPI back</h2>
+          <p className="max-w-md text-[14px] text-muted">{s?.waiting || `It is starting on ${viewed}.`}</p>
+          <div className="w-56"><ProgressLine label="Bringing CLIProxyAPI back" /></div>
+          <p className="text-[13px] text-muted">This page opens it by itself. There’s nothing you need to do.</p>
+        </div>
+      ) : !source && loading ? <GroupSkeleton rows={2} /> : !source && problem ? (
         <Group><Row title="Couldn’t locate CLIProxyAPI" subtitle={problem} /></Group>
       ) : !source ? (
         <div className="mx-auto w-full max-w-[640px] pt-10">
@@ -87,7 +96,7 @@ export function ProxyPage() {
           </Group>
         </div>
       ) : mocked ? (
-        <div className="flex flex-1 items-center justify-center rounded-xl bg-surface text-sm text-muted shadow-[0_0_0_0.5px_var(--border)]">
+        <div className="flex flex-1 items-center justify-center rounded-[18px] bg-surface text-sm text-muted shadow-[0_0_0_0.5px_var(--border)]">
           CLIProxyAPI on {source.machine} ({source.id === "shared" ? "shared accounts" : "own sign-ins"}) fills this space.
         </div>
       ) : (
@@ -95,7 +104,7 @@ export function ProxyPage() {
           key={src}
           title={`CLIProxyAPI on ${source.machine}`}
           src={src}
-          className="min-h-0 w-full flex-1 rounded-xl bg-surface shadow-[0_0_0_0.5px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]"
+          className="min-h-0 w-full flex-1 rounded-[18px] bg-surface shadow-[0_0_0_0.5px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]"
         />
       )}
     </div>

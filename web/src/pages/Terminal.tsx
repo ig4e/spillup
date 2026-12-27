@@ -1,13 +1,19 @@
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
-import { Plus, SquareTerminal } from "lucide-react";
+import { ClipboardPaste, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useOverview } from "../App";
+import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
+import { OsTile } from "../components/brand";
 import { Button } from "../components/Button";
-import { LargeTitle, Segmented } from "../components/ui";
-import { api, setRemote } from "../lib/api";
-import { useQuery, useRemote } from "../lib/hooks";
+import { KeyBar, arrows, useModifiers } from "../components/KeyBar";
+import { LoadingPane } from "../components/Progress";
+import { LargeTitle } from "../components/ui";
+import { api } from "../lib/api";
+import { copyText, readLocalText } from "../lib/clipboard";
+import { targetOf, useOnlineMachines } from "../lib/fleet";
+import { navigate, useParam } from "../lib/hooks";
+import type { Machine } from "../lib/types";
 
 const light: ITheme = {
   background: "#ffffff",
@@ -26,51 +32,79 @@ const isDark = () => document.documentElement.classList.contains("dark") || (!do
 
 type Status = { kind: "connecting" } | { kind: "open" } | { kind: "ended"; why: string };
 
+interface Tab { id: number; machine: string; target: string | null; os?: string }
+
+// Tabs outlive the page, so looking something up elsewhere doesn't end what runs in them.
+let openTabs: Tab[] = [];
+let nextTab = 1;
+
+/** Terminals on any of your machines, side by side in tabs. */
 export function TerminalPage() {
-  const { data, loading } = useOverview();
-  const remote = useRemote();
-  const machines = useQuery(api.localManagedMachines, 15000);
-  const local = useQuery(api.localOverview);
-  const [session, setSession] = useState(0);
-  const managed = machines.data?.machines ?? [];
-  const selected = managed.find(m => remote ? m.name === remote : m.is_self);
-  const choices = managed.filter(m => m.online && !m.expired && (m.is_self ? local.data && local.data.settings.terminals !== false : m.terminals === true))
-    .map(m => ({ id: m.is_self ? "__self" : m.name, label: m.name }));
-  const self = local.data?.name || "This Machine";
-  const off = data?.settings.terminals === false || selected?.terminals === false;
-  const allowed = !!data && !off && !!selected && selected.online && !selected.expired && (!remote || selected.terminals === true);
-  const checking = loading || machines.loading;
+  const fleet = useOnlineMachines();
+  const wanted = useParam("on");
+  const [tabs, setTabs] = useState<Tab[]>(openTabs);
+  const [active, setActive] = useState<number>(openTabs.at(-1)?.id ?? 0);
+  const machines = fleet.machines.filter(m => m.terminals !== false);
+  openTabs = tabs;
+
+  const open = (m: Machine) => {
+    const tab = { id: nextTab++, machine: m.name, target: targetOf(m), os: m.os };
+    setTabs(all => [...all, tab]);
+    setActive(tab.id);
+  };
+  const close = (id: number) => setTabs(all => {
+    const left = all.filter(t => t.id !== id);
+    if (id === active) setActive(left.at(-1)?.id ?? 0);
+    return left;
+  });
+  useEffect(() => {
+    if (!machines.length) return;
+    const asked = wanted ? machines.find(m => m.name === wanted) : undefined;
+    if (asked) { open(asked); navigate("/terminal"); }
+    else if (!wanted && !openTabs.length && machines.length === 1) open(machines[0]);
+    // Only when the list first arrives, or a link names a machine.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machines.length > 0, wanted]);
+
+  const add = machines.length > 1 ? (
+    <GlassMenu tempo="quick">
+      <GlassMenuTrigger className="!h-10 !px-4 !text-[14px] lg:!h-8 lg:!px-3.5 lg:!text-[13px]"><Plus />New</GlassMenuTrigger>
+      <GlassMenuContent align="end">{machines.map(m => <GlassMenuItem key={m.name} onSelect={() => open(m)}><OsTile os={m.os} size="sm" />{m.name}</GlassMenuItem>)}</GlassMenuContent>
+    </GlassMenu>
+  ) : machines.length ? <Button icon={<Plus />} variant="secondary" onPress={() => open(machines[0])}>New</Button> : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <LargeTitle
-        bleed
-        title="Terminal"
-        center={
-          choices.length > 1 || (choices.length > 0 && !allowed) ? (
-            <Segmented label="Machine" value={remote ?? "__self"} onChange={(id) => setRemote(id === "__self" ? null : id)} options={choices} />
-          ) : undefined
-        }
-        actions={
-          <Button size="sm" variant="secondary" isDisabled={!allowed || !!machines.refreshError} onPress={() => setSession((n) => n + 1)}>
-            <Plus className="size-4" /> New Session
-          </Button>
-        }
-      />
-      {checking || !data || (!off && !allowed) ? <div className="flex flex-1 items-center justify-center text-sm text-muted">{checking ? "Checking terminal access…" : "No terminal available on this machine."}</div> : off ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted">
-          <SquareTerminal className="size-10" />
-          <div className="text-[15px] font-semibold text-foreground">Terminals are off on {data?.name}</div>
-          <div className="max-w-sm text-[13px]">Turn them on in {data?.name}’s Settings → Your Devices.</div>
+      <LargeTitle bleed title="Terminal" actions={add} />
+      {tabs.length ? (
+        <div role="tablist" aria-label="Open terminals" className="mb-2 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
+          {tabs.map(t => (
+            <div key={t.id} className={`flex h-9 shrink-0 items-center gap-2 rounded-full pr-1 pl-2.5 text-[13px] ${t.id === active ? "bg-foreground/[0.12] font-semibold" : "bg-foreground/[0.05] text-muted"}`}>
+              <button type="button" role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className="flex items-center gap-2 outline-none focus-visible:underline"><OsTile os={t.os} size="sm" />{t.machine}</button>
+              <button type="button" className="round-icon" aria-label={`Close the terminal on ${t.machine}`} onClick={() => close(t.id)}><X /></button>
+            </div>
+          ))}
         </div>
-      ) : (
-        <TerminalView key={`${remote ?? ""}#${session}`} target={remote} machine={data?.name ?? self} onNew={() => setSession((n) => n + 1)} />
+      ) : null}
+      {tabs.map(t => <div key={t.id} role="tabpanel" className={t.id === active ? "flex min-h-0 flex-1 flex-col" : "hidden"}><TerminalView target={t.target} machine={t.machine} shown={t.id === active} onNew={() => { close(t.id); const m = machines.find(x => x.name === t.machine); if (m) open(m); }} /></div>)}
+      {tabs.length ? null : fleet.loading ? <LoadingPane>Finding your machines…</LoadingPane> : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+          <SquareTerminal className="size-10 text-muted" aria-hidden />
+          <div><h2 className="text-[19px] font-semibold">Open a Terminal</h2><p className="mt-1 text-[14px] text-muted">{machines.length ? "Pick one of your machines." : "Terminals are off on every machine that is on now."}</p></div>
+          <div className="flex max-w-md flex-wrap justify-center gap-2">
+            {machines.map(m => <Button key={m.name} size="md" variant="secondary" icon={<SquareTerminal />} onPress={() => open(m)}>{m.name}</Button>)}
+            {machines.length ? null : <Button size="md" onPress={() => navigate("/security")}>Open Security</Button>}
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
-function TerminalView({ target, machine, onNew }: { target: string | null; machine: string; onNew: () => void }) {
+function TerminalView({ target, machine, shown, onNew }: { target: string | null; machine: string; shown: boolean; onNew: () => void }) {
+  const mods = useModifiers();
+  const held = useRef(mods);
+  held.current = mods;
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<XTerm | null>(null);
   const [status, setStatus] = useState<Status>({ kind: "connecting" });
@@ -81,7 +115,7 @@ function TerminalView({ target, machine, onNew }: { target: string | null; machi
     if (!el) return;
     const xt = new XTerm({
       fontFamily: '"SF Mono", ui-monospace, Menlo, "JetBrains Mono", monospace',
-      fontSize: 13,
+      fontSize: matchMedia("(pointer: coarse)").matches ? 14 : 13,
       lineHeight: 1.15,
       cursorBlink: true,
       allowProposedApi: true,
@@ -102,9 +136,24 @@ function TerminalView({ target, machine, onNew }: { target: string | null; machi
       const target = id;
       sending = sending.then(() => session.input(target, data).catch(() => undefined));
     };
-    const typing = xt.onData(send);
+    // A held Control or Alt from the key bar joins the next key typed on the phone's keyboard.
+    const typing = xt.onData(data => {
+      const { held: down, clear } = held.current;
+      if (down.size && data.length === 1) {
+        if (down.has("ctrl")) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) & 0x1f);
+        if (down.has("alt")) data = "\x1b" + data;
+        clear();
+      }
+      send(data);
+    });
+    // Selecting copies, as in most terminals; the clipboard may need the newer or the older way.
+    const copying = xt.onSelectionChange(() => { const text = xt.getSelection(); if (text) void copyText(text).then(() => xt.focus()); });
+    xt.attachCustomKeyEventHandler(e => {
+      if (e.type === "keydown" && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "v") { void readLocalText().then(text => { if (text) xt.paste(text); }); return false; }
+      return true;
+    });
     const resizing = xt.onResize(({ cols, rows }) => id && void session.resize(id, cols, rows).catch(() => undefined));
-    const observer = new ResizeObserver(() => fit.fit());
+    const observer = new ResizeObserver(() => { if (el.clientWidth) fit.fit(); });
     observer.observe(el);
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     const retheme = () => (xt.options.theme = isDark() ? dark : light);
@@ -156,6 +205,7 @@ function TerminalView({ target, machine, onNew }: { target: string | null; machi
       stop.abort();
       if (id) void session.close(id).catch(() => undefined);
       typing.dispose();
+      copying.dispose();
       resizing.dispose();
       observer.disconnect();
       scheme.removeEventListener("change", retheme);
@@ -164,57 +214,37 @@ function TerminalView({ target, machine, onNew }: { target: string | null; machi
     };
   }, [target]);
 
-  const press = (data: string) => {
+  useEffect(() => { if (shown) term.current?.focus(); }, [shown]);
+
+  const press = (data: string) => () => { term.current?.focus(); term.current?.input(data, true); };
+  const paste = async () => {
+    const text = await readLocalText();
+    if (text) term.current?.paste(text);
     term.current?.focus();
-    term.current?.input(data, true);
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-[#ffffff] shadow-[0_0_0_0.5px_var(--border),0_1px_3px_rgb(0_0_0/0.06)] dark:bg-[#1e1e1e]">
-      <div className="relative min-h-0 flex-1 p-2.5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-[#ffffff] dark:bg-[#1e1e1e]">
+      <div className="relative min-h-0 flex-1 p-3">
         <div ref={box} className="h-full w-full" />
-        {status.kind !== "open" ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/70 text-center backdrop-blur-sm">
-            <div className="text-[14px] font-medium">{status.kind === "connecting" ? `Connecting to ${machine}…` : status.why}</div>
-            {status.kind === "ended" ? (
-              <Button size="sm" onPress={onNew}>
-                New Session
-              </Button>
-            ) : null}
+        {status.kind === "connecting" ? <div className="absolute inset-0 grid place-items-center bg-background/70"><LoadingPane>Connecting to {machine}…</LoadingPane></div> : null}
+        {status.kind === "ended" ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 px-6 text-center">
+            <p className="text-[15px] font-medium">{status.why}</p>
+            <Button size="md" onPress={onNew}>Open Again</Button>
           </div>
         ) : null}
       </div>
-      <KeyRow onKey={press} />
-    </div>
-  );
-}
-
-const keys: { label: string; data: string }[] = [
-  { label: "esc", data: "\x1b" },
-  { label: "tab", data: "\t" },
-  { label: "ctrl-c", data: "\x03" },
-  { label: "ctrl-d", data: "\x04" },
-  { label: "←", data: "\x1b[D" },
-  { label: "↑", data: "\x1b[A" },
-  { label: "↓", data: "\x1b[B" },
-  { label: "→", data: "\x1b[C" },
-];
-
-/** Keys a phone's keyboard lacks, shown only on touch screens. */
-function KeyRow({ onKey }: { onKey: (data: string) => void }) {
-  return (
-    <div className="flex gap-1.5 overflow-x-auto border-t border-separator px-2.5 py-2 [@media(pointer:fine)]:hidden">
-      {keys.map((k) => (
-        <button
-          key={k.label}
-          type="button"
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => onKey(k.data)}
-          className="min-h-9 shrink-0 rounded-lg bg-foreground/[0.07] px-3 font-mono text-[13px] active:bg-foreground/[0.15]"
-        >
-          {k.label}
-        </button>
-      ))}
+      <div className="[@media(pointer:fine)]:hidden">
+        <KeyBar label="Terminal keys" modifiers={["ctrl", "alt"]} held={mods.held} onModifier={mods.toggle} keys={[
+          { id: "esc", label: "esc", press: press("\x1b") }, { id: "tab", label: "tab", press: press("\t") },
+          { id: "paste", label: <ClipboardPaste />, name: "Paste", press: () => void paste() },
+          { id: "c", label: "^C", name: "Control C", press: press("\x03") }, { id: "d", label: "^D", name: "Control D", press: press("\x04") },
+          { id: "left", label: arrows.left, name: "Left", press: press("\x1b[D") }, { id: "up", label: arrows.up, name: "Up", press: press("\x1b[A") },
+          { id: "down", label: arrows.down, name: "Down", press: press("\x1b[B") }, { id: "right", label: arrows.right, name: "Right", press: press("\x1b[C") },
+          ...["/", "|", "~", "-"].map(c => ({ id: c, label: c, press: press(c) })),
+        ]} />
+      </div>
     </div>
   );
 }

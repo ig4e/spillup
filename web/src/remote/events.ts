@@ -1,88 +1,78 @@
 import { keyInput, screenPoint, type DesktopInput } from "./input";
+import { TouchPad, type TouchTarget } from "./touch";
 
-export function bindDesktopInput(area: HTMLElement, input: DesktopInput, size: () => [number, number], escape: () => void, notify: (message: string) => void) {
-  const touches = new Map<number, { x: number; y: number }>();
-  let touch: { x: number; y: number; dragged: boolean; menu: boolean } | undefined;
-  let hold: number | undefined;
+export interface Surface extends Omit<TouchTarget, "locate"> {
+  /** The element that shows the picture; it carries this device's zoom. */
+  screen: () => HTMLElement;
+  /** The picture's own size on the host. */
+  size: () => [number, number];
+  escape: () => void;
+  notify: (message: string) => void;
+  /** Takes over a paste or a copy, so the text goes through the clipboards instead of being typed. */
+  paste: (text: string) => void;
+  copied: () => void;
+}
+
+export function bindDesktopInput(area: HTMLElement, input: DesktopInput, on: Surface) {
+  const handle = (fn: () => void) => { try { fn(); } catch (e) { on.notify((e as Error).message); } };
+  const locate = (p: { x: number; y: number }) => screenPoint(on.screen(), { clientX: p.x, clientY: p.y }, ...on.size());
+  const inside = (p: { x: number; y: number } | null) => !!p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+  const pad = new TouchPad(input, { ...on, locate: p => { const at = locate(p); return inside(at) ? at : null; } });
   let point: { x: number; y: number } | null = null;
   let frame = 0;
-  const handle = (fn: () => void) => { try { fn(); } catch (e) { notify((e as Error).message); } };
   const flush = () => { frame = 0; if (point) { input.point(point.x, point.y); point = null; } };
-  const position = (e: PointerEvent) => screenPoint(area, e, ...size());
-  const inside = (p: {x: number; y: number} | null) => p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
-  const move = (e: PointerEvent) => {
-    if (e.pointerType === "touch") {
-      const previous = touches.get(e.pointerId);
-      if (!previous) return;
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.size > 1) {
-        handle(() => input.scroll((previous.y - e.clientY) * 2, false));
-        return;
-      }
-      if (!touch || touch.menu) return;
-      if (!touch.dragged) {
-        if (Math.hypot(e.clientX - touch.x, e.clientY - touch.y) < 7) return;
-        clearTimeout(hold);
-        touch.dragged = true;
-        handle(() => input.button(0, true));
-      }
-    }
-    point = position(e);
-    if (!area.hasPointerCapture(e.pointerId) && !inside(point)) { point = null; return; }
-    if (!frame) frame = requestAnimationFrame(() => handle(flush));
-  };
+  const at = (e: PointerEvent) => ({ x: e.clientX, y: e.clientY });
+
   const down = (e: PointerEvent) => {
-    const p = position(e);
-    if (!p || !inside(p) || e.button < 0) return;
+    if (e.button < 0) return;
     e.preventDefault();
+    if (e.pointerType === "touch") {
+      area.setPointerCapture(e.pointerId);
+      handle(() => pad.down(e.pointerId, at(e)));
+      return;
+    }
+    const p = locate(at(e));
+    if (!inside(p)) return;
     area.focus({ preventScroll: true });
     area.setPointerCapture(e.pointerId);
-    if (e.pointerType === "touch") {
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      clearTimeout(hold);
-      if (touches.size > 1) {
-        touch = undefined;
-        handle(() => input.button(0, false));
-        return;
-      }
-      touch = { x: e.clientX, y: e.clientY, dragged: false, menu: false };
-      hold = window.setTimeout(() => {
-        if (!touch) return;
-        touch.menu = true;
-        handle(() => { input.button(2, true); input.button(2, false); });
-      }, 520);
-    }
     point = p;
-    handle(() => { flush(); if (e.pointerType !== "touch") input.button(e.button, true); });
+    handle(() => { flush(); input.button(e.button, true); });
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerType === "touch") { handle(() => pad.move(e.pointerId, at(e))); return; }
+    const p = locate(at(e));
+    if (!p || !area.hasPointerCapture(e.pointerId) && !inside(p)) return;
+    point = p;
+    if (!frame) frame = requestAnimationFrame(() => handle(flush));
   };
   const up = (e: PointerEvent) => {
-    if (e.pointerType === "touch") {
-      if (!touches.delete(e.pointerId)) return;
-      clearTimeout(hold);
-      const tap = e.type === "pointerup" && touch && !touch.dragged && !touch.menu;
-      touch = undefined;
-      handle(() => { flush(); if (tap) input.button(0, true); input.button(0, false); });
-    } else if (e.type === "pointerup") {
-      handle(() => { flush(); input.button(e.button, false); });
-    } else handle(() => input.releaseButtons());
+    if (e.pointerType === "touch") handle(() => pad.up(e.pointerId, e.type !== "pointerup"));
+    else if (e.type === "pointerup") handle(() => { flush(); input.button(e.button, false); });
+    else handle(() => input.releaseButtons());
   };
   const key = (e: KeyboardEvent) => {
-    if (e.isComposing || (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") return;
-    if (e.key === "Escape") escape();
+    if (e.isComposing) return;
+    const command = (e.ctrlKey || e.metaKey) && !e.altKey;
+    if (command && e.key.toLowerCase() === "v") return; // the paste event follows, with the text
+    if (e.key === "Escape") on.escape();
     e.preventDefault();
     const k = keyInput(e);
     handle(() => input.key(k.key, e.type === "keydown", k.modifiers));
+    if (command && e.type === "keyup" && /^[cx]$/i.test(e.key)) on.copied();
   };
-  const paste = (e: ClipboardEvent) => { e.preventDefault(); handle(() => input.text(e.clipboardData?.getData("text/plain") ?? "")); };
+  const paste = (e: ClipboardEvent) => {
+    e.preventDefault();
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (text) on.paste(text);
+  };
   const scroll = (e: WheelEvent) => {
     e.preventDefault();
     const factor = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 480 : 1;
     handle(() => { input.scroll(e.deltaY * factor, false); input.scroll(e.deltaX * factor, true); });
   };
   const release = () => {
-    clearTimeout(hold);
-    touch = undefined; touches.clear(); point = null;
-    handle(() => { input.release(); input.gamepads([]); });
+    point = null;
+    handle(() => { pad.reset(); input.release(); input.gamepads([]); });
   };
   let gamepadFrame = 0;
   function pollPads() {
@@ -92,9 +82,14 @@ export function bindDesktopInput(area: HTMLElement, input: DesktopInput, size: (
     }
     gamepadFrame = requestAnimationFrame(pollPads);
   }
-  if (window.isSecureContext && typeof navigator.getGamepads === "function") gamepadFrame = requestAnimationFrame(pollPads);
+  // Reading pads every frame costs battery, so it starts with the first one.
+  const padConnected = () => { if (!gamepadFrame) gamepadFrame = requestAnimationFrame(pollPads); };
   const listeners = new AbortController();
   const opt = { signal: listeners.signal };
+  if (window.isSecureContext && typeof navigator.getGamepads === "function") {
+    if ([...navigator.getGamepads()].some(Boolean)) padConnected();
+    window.addEventListener("gamepadconnected", padConnected, opt);
+  }
   area.addEventListener("pointerdown", down, opt);
   area.addEventListener("pointerup", up, opt);
   area.addEventListener("pointercancel", up, opt);
@@ -104,7 +99,7 @@ export function bindDesktopInput(area: HTMLElement, input: DesktopInput, size: (
   area.addEventListener("keyup", key, opt);
   area.addEventListener("paste", paste, opt);
   area.addEventListener("wheel", scroll, { ...opt, passive: false });
-  area.addEventListener("contextmenu", (e) => e.preventDefault(), opt);
+  area.addEventListener("contextmenu", e => e.preventDefault(), opt);
   area.addEventListener("blur", release, opt);
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); }, opt);
   return () => { cancelAnimationFrame(frame); cancelAnimationFrame(gamepadFrame); release(); listeners.abort(); };

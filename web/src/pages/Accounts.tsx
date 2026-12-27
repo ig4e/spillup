@@ -1,3 +1,4 @@
+import { LoadingRow } from "../components/Progress";
 import { AppWindow, Boxes, ExternalLink, KeyRound, LifeBuoy, RotateCw, Server, Terminal, Users } from "lucide-react";
 import { useOverview } from "../App";
 import { useConfirm } from "../components/Confirm";
@@ -129,7 +130,7 @@ export function AccountsPage() {
       </Group>
 
       <Group title="Use Them in Your Apps">
-        {apps.loading ? <Row title="Reading installed apps…" /> : hintsFor(apps.data, data).map((h) => (
+        {apps.loading ? <LoadingRow>Reading installed apps…</LoadingRow> : hintsFor(apps.data, data).map((h) => (
           <Row key={h.app} icon={<BrandTile brand={h.brand} icon={AppWindow} color="gray" />} title={h.app} subtitle={<><span className="whitespace-normal">{h.text}</span>{h.code ? <span className="mt-1 block"><Mono copy>{h.code}</Mono></span> : null}</>} />
         ))}
       </Group>

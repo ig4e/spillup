@@ -1,8 +1,11 @@
-import { Modal, toast } from "@heroui/react";
-import { KeyRound, Plus, Server } from "lucide-react";
+import { Modal } from "@heroui/react";
+import { toast } from "../lib/toast";
+import { KeyRound, Laptop, Pencil, Plus, Server, Share2, Trash2 } from "lucide-react";
 import { cloneElement, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { Button } from "./Button";
-import { Group, GroupSkeleton, IconTile, Row } from "./ui";
+import { BrandTile } from "./brand";
+import { ActionMenu } from "./Menu";
+import { Group, GroupSkeleton, IconTile, Row, Toggle } from "./ui";
 import { api, localDashboard, setRemote } from "../lib/api";
 import { dashboardClient, dashboardKey } from "../lib/query-cache";
 import { useQuery, useRemote } from "../lib/hooks";
@@ -16,6 +19,13 @@ const sharingLabels: Record<SharingAction, string> = { detach: "Keep local copy"
 const clients: MCPTarget[] = ["claude", "codex"];
 const control = "mt-1 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-base text-foreground focus-visible:outline-accent";
 const problemText = "break-words text-sm text-danger";
+/** What a server is, in a few words: its package or its host, not the whole command. */
+function brief(s: MCPDefinition) {
+  if (s.transport === "http") { try { return new URL(s.url ?? "").host; } catch { return s.url ?? ""; } }
+  const text = [s.command, ...(s.args ?? [])].join(" ");
+  const pkg = text.match(/@[\w.-]+\/[\w.-]+(?:@[\w.-]+)?/)?.[0] ?? (s.args ?? []).find(a => /^[\w.-]+$/.test(a) && !a.startsWith("-"));
+  return pkg ? `${s.command} · ${pkg}` : s.command ?? "";
+}
 const describe = (s: MCPDefinition) => s.transport === "http" ? s.url : [s.command, ...(s.args ?? []).map(a => JSON.stringify(a))].join(" ");
 
 type Dialog =
@@ -29,7 +39,7 @@ export function MCPServers() {
   const remote = useRemote();
   if (!localDashboard || remote) return (
     <Group>
-      <Row title="Manage MCP on this machine" subtitle="Open the machine’s local dashboard with spinup ui to configure its AI clients and credentials." />
+      <Row title="MCP servers are set up at each computer" subtitle="They hold credentials, so this page works only in the dashboard on the computer itself." />
       {localDashboard && remote ? <Row title="Return to this machine" tone="accent" onPress={() => setRemote(null)} /> : null}
     </Group>
   );
@@ -60,7 +70,7 @@ function LocalServers() {
   if (!q.data) {
     if (q.loading) return <GroupSkeleton rows={3} />;
     return <Group>
-      <Row title="MCP management unavailable" subtitle={q.error ? q.error.message + " Open the local dashboard with spinup ui." : "Open an updated local dashboard with spinup ui."} />
+      <Row title="MCP management unavailable" subtitle={q.error?.message} />
       <Row title="Check again" tone="accent" onPress={() => void q.reload()} />
     </Group>;
   }
@@ -70,48 +80,42 @@ function LocalServers() {
     : dialog?.kind === "sharing" ? sharingLabels[dialog.action]
     : dialog?.kind === "key" ? dialog.key : dialog?.kind === "remove" ? "Remove server?" : "Approve configuration";
   return <>
-    <Group footer={q.refreshError ? "Refresh unavailable. Showing the last configuration." : "Each machine approves its own clients."}>
+    <Group footer={q.refreshError ? "Refresh unavailable. Showing the last configuration." : "A shared server reaches your other machines by itself; each one turns it on for its own agents."}>
       <Row icon={<IconTile icon={Plus} color="blue" />} title="Add server" tone="accent" onPress={() => open({ kind: "edit" })} />
       {!servers.length ? <Row title="No MCP servers yet" /> : null}
     </Group>
     {!dialog && error ? <p role="alert" className={problemText}>{error}</p> : null}
-    {servers.map(server => (
-      <Group key={server.name} title={server.name}>
-        <Row icon={<IconTile icon={Server} color="indigo" />} title={server.transport === "http" ? "HTTPS endpoint" : "Command"}
-          subtitle={<code className="[overflow-wrap:anywhere] whitespace-pre-wrap">{describe(server)}</code>} />
-        <Row title={server.sharing === "local" ? "Local definition" : "Shared definition"}
-          subtitle={server.removed ? "Removed from the library. Disable the remaining local approvals." : server.sharing === "local" ? "Edits stay on this machine." : "Follows changes in the library."} />
-        {!server.removed ? <div className="flex flex-wrap gap-2 px-3 py-2">
-          {(server.sharing === "shared" ? ["detach", "unpublish"] as const : server.hasShared ? ["publish", "follow", "unpublish"] as const : ["publish"] as const).map(action =>
-            <Button size="sm" variant="secondary" key={action} isDisabled={busy}
-              aria-label={sharingLabels[action] + " for " + server.name}
-              onPress={() => open({ kind: "sharing", server, action })}>{sharingLabels[action]}</Button>)}
-        </div> : null}
-        {clients.map(target => {
-          const enabled = server.enabled?.includes(target) ?? false;
-          const available = installed.includes(target);
-          const changed = server.changedTargets?.includes(target) ?? server.changed;
-          return <Row key={target} title={clientNames[target]}
-            subtitle={!available ? (enabled ? "Approved here · client unavailable" : "Client unavailable") : enabled && changed ? "Review the changed definition" : enabled ? "Enabled here" : "Off on this machine"}
-            accessory={<div className="flex flex-wrap justify-end gap-1">
-              {!server.removed && available && (!enabled || changed) ? <Button size="sm" variant="secondary" isDisabled={busy}
-                aria-label={`${enabled ? "Review" : "Enable"} ${server.name} in ${clientNames[target]}`}
-                onPress={() => open({ kind: "approve", server, target })}>{enabled ? "Review" : "Enable"}</Button> : null}
-              {enabled ? <Button size="sm" variant="tertiary" isDisabled={busy}
-                aria-label={`Disable ${server.name} in ${clientNames[target]}`}
-                onPress={() => void change(() => configureTarget(server, target, false), `Disabled in ${clientNames[target]}.`)}>Disable</Button> : null}
-            </div>} />;
-        })}
-        {(server.removed ? server.availableKeys : server.secretKeys ?? [])?.map(key => <Row key={key} icon={<IconTile icon={KeyRound} color="orange" />}
-          title={key} value={server.availableKeys?.includes(key) ? "Saved here" : "Add credential"}
-          onPress={() => open({ kind: "key", server, key })} />)}
-        {!server.removed ? <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2">
-          {server.enabled?.length ? <span className="text-xs text-muted">Disable each client to remove this definition.</span> : null}
-          <Button size="sm" variant="tertiary" aria-label={`Edit ${server.name}`} onPress={() => open({ kind: "edit", server })}>Edit</Button>
-          <Button size="sm" variant="danger-soft" isDisabled={busy || !!server.enabled?.length} aria-label={`Remove ${server.name}`} onPress={() => open({ kind: "remove", server })}>Remove</Button>
-        </div> : null}
-      </Group>
-    ))}
+    {servers.map(server => {
+      const missing = (server.secretKeys ?? []).filter(key => !server.availableKeys?.includes(key));
+      const keys = server.removed ? server.availableKeys ?? [] : server.secretKeys ?? [];
+      const sharing: SharingAction[] = server.removed ? [] : server.sharing === "shared" ? ["detach", "unpublish"] : server.hasShared ? ["publish", "follow", "unpublish"] : ["publish"];
+      return (
+        <Group key={server.name}>
+          <Row icon={<IconTile icon={Server} color="indigo" />} title={<span className="font-semibold">{server.name}</span>}
+            subtitle={<span className="break-all">{brief(server)} · {server.removed ? "removed from your library" : server.sharing === "shared" ? "shared with your machines" : "only here"}</span>}
+            accessory={<ActionMenu label={`More for ${server.name}`} actions={[
+              !server.removed && { id: "edit", label: "Edit", icon: <Pencil />, onSelect: () => open({ kind: "edit", server }) },
+              ...sharing.map(action => ({ id: action, label: sharingLabels[action], icon: action === "publish" ? <Share2 /> : <Laptop />, onSelect: () => open({ kind: "sharing", server, action }) })),
+              { id: "remove", label: "Remove", icon: <Trash2 />, destructive: true, onSelect: () => open({ kind: "remove", server }) },
+            ]} />} />
+          {missing.length ? <Row icon={<IconTile icon={KeyRound} color="orange" />} title={`Needs ${missing.join(" and ")}`} subtitle="It can’t start here without it"
+            accessory={<Button onPress={() => open({ kind: "key", server, key: missing[0] })}>Add</Button>} /> : null}
+          {clients.map(target => {
+            const enabled = server.enabled?.includes(target) ?? false;
+            const available = installed.includes(target);
+            const changed = enabled && (server.changedTargets?.includes(target) ?? server.changed);
+            return <Row key={target} icon={<BrandTile brand={target} icon={Server} />} title={clientNames[target]}
+              subtitle={!available ? "Not installed on this machine" : changed ? "The server changed since you turned it on" : undefined}
+              accessory={<div className="flex items-center justify-end gap-2">
+                {changed && !server.removed ? <Button isDisabled={busy} onPress={() => open({ kind: "approve", server, target })}>Review</Button> : null}
+                <Toggle label={`${server.name} in ${clientNames[target]}`} isSelected={enabled} isDisabled={busy || !available && !enabled || server.removed && !enabled}
+                  onChange={on => on ? open({ kind: "approve", server, target }) : void change(() => configureTarget(server, target, false), `Off in ${clientNames[target]}.`)} />
+              </div>} />;
+          })}
+          {keys.filter(key => !missing.includes(key)).map(key => <Row key={key} icon={<IconTile icon={KeyRound} color="orange" />} title={key} value="Saved here" onPress={() => open({ kind: "key", server, key })} />)}
+        </Group>
+      );
+    })}
     {dialog ? <Modal.Backdrop isOpen onOpenChange={visible => { if (!visible && !busy) open(null); }} variant="blur">
       <Modal.Container size="sm">
         <Modal.Dialog>
@@ -137,7 +141,12 @@ function LocalServers() {
             {dialog.kind === "remove" ? <div className="space-y-4">
               <p>Remove <strong>{dialog.server.name}</strong> from {dialog.server.sharing === "shared" ? "the shared library" : "this machine"}? {dialog.server.sharing === "local" && dialog.server.hasShared ? "The shared definition will be visible again." : ""}</p>
               {dialog.server.availableKeys?.length ? <p className="text-sm text-muted">Saved credentials stay on this machine. To remove them too, close this dialog and choose Forget locally for each key first.</p> : null}
-              <Button variant="danger-soft" isPending={busy} onPress={() => void change(() => removeServer(dialog.server.name), "Server definition removed.")}>Remove server</Button>
+              {dialog.server.enabled?.length ? <p className="text-sm text-muted">It is turned off in {dialog.server.enabled.map(t => clientNames[t]).join(" and ")} first.</p> : null}
+              <Button variant="danger" isPending={busy} onPress={() => void change(async () => {
+                for (const target of dialog.server.enabled ?? []) await configureTarget(dialog.server, target, false);
+                // One removed from the library is gone once no client uses it.
+                if (!dialog.server.removed) await removeServer(dialog.server.name);
+              }, `Removed ${dialog.server.name}.`)}>Remove</Button>
             </div> : null}
             {error ? <p role="alert" className={"mt-3 " + problemText}>{error}</p> : null}
           </Modal.Body>
@@ -226,7 +235,7 @@ function CredentialForm({ server, name, busy, change }: { server: MCPServer; nam
     secret.current.value = "";
     void change(() => saveSecret(server.name, name, value), "Credential saved on this machine.", true);
   };
-  const forgetButton = saved ? <Button variant="danger-soft" isDisabled={busy} onPress={() => {
+  const forgetButton = saved ? <Button variant="danger" isDisabled={busy} onPress={() => {
     if (forget) void change(() => forgetSecret(server.name, name), "Local credential removed.");
     else setForget(true);
   }}>{forget ? "Confirm removal" : "Forget locally"}</Button> : null;

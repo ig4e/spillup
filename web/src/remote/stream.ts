@@ -13,6 +13,8 @@ export interface StreamOptions {
   appId: number;
   width: number;
   height: number;
+  fps: number;
+  kbps: number;
   video: HTMLVideoElement;
   canvas: HTMLCanvasElement;
   status: (stage: string) => void;
@@ -21,12 +23,12 @@ export interface StreamOptions {
   audio: AudioContext | null;
 }
 
-export function sessionOffer(sdp: string, options: Pick<StreamOptions, "hostId" | "appId" | "width" | "height">) {
+export function sessionOffer(sdp: string, options: Pick<StreamOptions, "hostId" | "appId" | "width" | "height" | "fps" | "kbps">) {
   const section = sdp.indexOf("m=");
   if (section < 0) throw new Error("The browser offered no media tracks.");
   const attributes = [
     `a=x-moonlight-host-id:${options.hostId}`, `a=x-moonlight-app-id:${options.appId}`,
-    `a=x-moonlight-mode:${options.width}x${options.height}x60`, "a=x-moonlight-bitrate:10000",
+    `a=x-moonlight-mode:${options.width}x${options.height}x${options.fps}`, `a=x-moonlight-bitrate:${options.kbps}`,
     "a=x-moonlight-local-audio-play-mode:0", "a=x-moonlight-hdr:0",
   ].join("\r\n");
   return sdp.slice(0, section) + attributes + "\r\n" + sdp.slice(section);

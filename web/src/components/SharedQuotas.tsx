@@ -1,3 +1,4 @@
+import { LoadingRow } from "./Progress";
 import { useState, type ReactNode } from "react";
 import { Button } from "@heroui/react";
 import { RefreshCw } from "lucide-react";
@@ -205,7 +206,7 @@ export function SharedQuotas() {
           seen.set(account.provider, n);
           const name = providerLook(account.provider).name;
           return <QuotaCard key={`${account.provider}-${n}`} account={account} title={counts.get(account.provider) === 1 ? name : `${name} · Account ${n}`} />;
-        }) : <Row title={loading ? "Reading the account holder…" : "No shared accounts"} />}
+        }) : loading ? <LoadingRow>Asking the account holder…</LoadingRow> : <Row title="No shared accounts" />}
     </Group>
   );
 }

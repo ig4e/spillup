@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { api } from "../lib/api";
 import type { SetupProgress } from "../lib/types";
 import { Button } from "./Button";
+import { ProgressLine } from "./Progress";
 import { Group, IconTile, Row } from "./ui";
 
 /** A spinup task the dashboard runs, such as setup: its live output, sudo's password questions, and what to do when it ends. */
@@ -29,7 +30,7 @@ export function TaskLog({ progress, connectionError, hint, onRetry, onDone }: { 
             <span>{total ? `Step ${progress.step} of ${total} · ${progress.phase}` : progress.phase || "Waiting for output"}</span>
             <span className="shrink-0 text-muted">{duration}</span>
           </div>
-          <progress aria-label="Task progress" max={total || 1} value={total ? completed : undefined} className="h-2 w-full accent-accent" />
+          <ProgressLine label="Task progress" value={total ? completed / total : undefined} />
           {status ? <p role="status" className="text-xs text-muted">{status}</p> : null}
         </div>
       ) : null}

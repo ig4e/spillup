@@ -1,8 +1,9 @@
-import { toast } from "@heroui/react";
-import { useQuery as useTanStackQuery } from "@tanstack/react-query";
+import { useIsFetching, useQuery as useTanStackQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { api, currentRemote, queryPath, subscribeRemote, type DashboardRead } from "./api";
+import { api, currentRemote, queryPath, subscribeRemote, syncRemote, type DashboardRead } from "./api";
 import { dashboardClient, dashboardKey, defaultFreshness } from "./query-cache";
+import { aboutOneMachine } from "./scope";
+import { toast } from "./toast";
 import type { Done, SetupProgress } from "./types";
 
 export interface Query<T> {
@@ -85,15 +86,17 @@ const setBusy = (delta: number) => {
   busyListeners.forEach((l) => l());
 };
 
-/** Whether any action anywhere in the dashboard is still running, for the bar across the top. */
+/** Whether an action is running or something is loading for the first time, for the bar across the top. */
 export function useBusy() {
-  return useSyncExternalStore(
+  const loading = useIsFetching({ predicate: q => q.state.data === undefined && q.state.status === "pending" });
+  const acting = useSyncExternalStore(
     (l) => {
       busyListeners.add(l);
       return () => busyListeners.delete(l);
     },
     () => busyCount > 0,
   );
+  return acting || loading > 0;
 }
 
 /** Runs a change, toasts its answer, then refreshes what it changed. */
@@ -123,13 +126,14 @@ const notify = () => listeners.forEach((l) => l());
 window.addEventListener("popstate", notify);
 
 export function navigate(to: string) {
-  if (to === window.location.pathname) return;
+  if (to === window.location.pathname + window.location.search) return;
   const target = new URL(to, window.location.origin);
   const machine = currentRemote();
-  if (machine) target.searchParams.set("machine", machine);
+  if (machine && aboutOneMachine(target.pathname)) target.searchParams.set("machine", machine);
   window.history.pushState({ depth: historyDepth() + 1 }, "", target.pathname + target.search + target.hash);
   window.scrollTo({ top: 0 });
   notify();
+  syncRemote();
 }
 
 const historyDepth = (): number => window.history.state?.depth ?? 0;
@@ -187,4 +191,15 @@ export function useTheme(): [Theme, (t: Theme) => void] {
 /** The machine whose dashboard is shown, or null for this one. */
 export function useRemote() {
   return useSyncExternalStore(subscribeRemote, currentRemote);
+}
+
+/** One value from the address, such as which machine a link opens the page on. */
+export function useParam(name: string) {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => new URLSearchParams(window.location.search).get(name),
+  );
 }

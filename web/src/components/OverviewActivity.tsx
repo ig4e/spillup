@@ -76,7 +76,7 @@ export function OverviewActivity({ host }: { host: Overview }) {
   const status = stats.error ? "Statistics unavailable" : stats.refreshError ? "Last reading" : window ? "" : "Collecting samples…";
   const waiting = stats.error ? "No reading" : "Collecting history…";
   return (
-    <section className="mb-5 min-w-0" aria-label={`Activity on ${host.name}`}>
+    <section className="min-w-0" aria-label={`Activity on ${host.name}`}>
       <div className="overview-host">
         <OsTile os={host.os} />
         <div className="min-w-0 flex-1">

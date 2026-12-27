@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 // The build is embedded in the spinup binary (internal/webui); `spinup ui` serves it on localhost.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   build: {
     outDir: "../internal/webui/dist",
     emptyOutDir: true,
