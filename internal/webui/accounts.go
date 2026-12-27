@@ -137,7 +137,11 @@ func DoctorReport(sections []doctor.Section) Doctor {
 		}
 		section := Section{Title: sec.Title}
 		for _, c := range sec.Checks {
-			section.Checks = append(section.Checks, Check{ID: c.ID, Level: levels[c.Level], Label: c.Label, Fix: c.Fix})
+			check := Check{ID: c.ID, Level: levels[c.Level], Label: c.Label, Fix: c.Fix}
+			if c.Action != nil {
+				check.Action = &CheckAction{c.Action.Kind, c.Action.Label, c.Action.Target}
+			}
+			section.Checks = append(section.Checks, check)
 		}
 		out.Sections = append(out.Sections, section)
 	}

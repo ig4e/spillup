@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,7 +28,7 @@ import (
 
 // fixable are the spinup commands a doctor fix may name that the dashboard runs with one click: they
 // change only this machine's own setup, and none asks a question.
-var fixable = []string{"skills sync", "update", "tools", "agents", "packages sync", "t3 setup", "t3 link", "restart"}
+var fixable = []string{"skills sync", "update", "tools", "agents", "packages sync", "t3 setup", "t3 link", "restart", "setup"}
 
 // RunFix runs a doctor fix that is a spinup command, such as `spinup skills sync`, as a button.
 func (cliBackend) RunFix(ctx context.Context, fix string) (string, error) {
@@ -36,6 +37,8 @@ func (cliBackend) RunFix(ctx context.Context, fix string) (string, error) {
 		return "", fmt.Errorf("the dashboard runs only spinup's own fixes, not %q", fix)
 	}
 	switch args[1] {
+	case "setup":
+		return "Repairing this machine.", repairSetup()
 	case "update":
 		return "Updating. spillup restarts in a minute.", startDetachedUpdate()
 	case "restart":
@@ -59,6 +62,20 @@ func (cliBackend) RunFix(ctx context.Context, fix string) (string, error) {
 		return "", fmt.Errorf("%s: %s", fix, firstNonEmpty(last, err.Error()))
 	}
 	return firstNonEmpty(last, "Done."), nil
+}
+
+// repairSetup runs setup again with the name and role this machine already has.
+func repairSetup() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return errNotInstalled
+	}
+	name, err := selfName(context.Background())
+	if err != nil || name == "" {
+		return errors.New("Tailscale has to answer before this machine can be repaired: open it and sign in")
+	}
+	role := map[config.Hold]string{config.HoldHub: "hub", config.HoldStandby: "standby"}[cfg.Hold]
+	return cliBackend{}.StartSetup(name, cmp.Or(role, "use"), "")
 }
 
 func lastOutputLine(out string) string {

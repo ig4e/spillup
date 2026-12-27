@@ -161,14 +161,23 @@ func (cliBackend) Panel(target string) (webui.Panel, error) {
 			return webui.Panel{}, errors.New("only the main machine and standbys keep the password for the shared accounts' dashboard")
 		}
 		if !rep.Leading {
-			if rep.Leader == "" {
-				return webui.Panel{}, errors.New("no machine holds the accounts right now, so there is no shared CLIProxyAPI to show")
-			}
-			return webui.Panel{}, fmt.Errorf("the shared accounts' CLIProxyAPI runs on %s, not here: open it there", rep.Leader)
+			return webui.Panel{}, sharedPanelAway(rep)
 		}
 		return webui.Panel{Port: cfg.ProxyPort, Key: s.ManagementPassword}, nil
 	}
 	return webui.Panel{}, fmt.Errorf("no CLIProxyAPI called %q", target)
+}
+
+// sharedPanelAway says where the shared accounts' CLIProxyAPI is while this machine doesn't run it. The last
+// leader is often this machine itself, taking the accounts back after a stop.
+func sharedPanelAway(rep api.Report) error {
+	switch {
+	case rep.Recovering || rep.Starting || rep.Leader == rep.Name && rep.Leader != "":
+		return &webui.PanelReturning{Why: rep.Waiting}
+	case rep.Leader == "":
+		return errors.New("no machine holds the accounts right now, so there is no shared CLIProxyAPI to show")
+	}
+	return &webui.PanelElsewhere{Machine: rep.Leader}
 }
 
 func (cliBackend) MCP() mcp.Manager {

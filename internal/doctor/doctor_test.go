@@ -114,7 +114,7 @@ func TestIntegrationChecks(t *testing.T) {
 	if Failures([]Section{T3(T3Facts{App: true})}) != 1 {
 		t.Error("T3's app without its command line must fail")
 	}
-	good := T3(T3Facts{Installed: true, ServiceAtBoot: true, LinkingOn: true, NetworkAccess: true, Linked: 2})
+	good := T3(T3Facts{Installed: true, StartsAsChosen: true, Startup: "service", LinkingOn: true, NetworkAccess: true, Linked: 2})
 	if Failures([]Section{good}) != 0 || !strings.Contains(good.Checks[3].Label, "2 machines") {
 		t.Errorf("a linked T3: %+v", good)
 	}
@@ -129,5 +129,41 @@ func TestIntegrationChecks(t *testing.T) {
 	}
 	if got := Proxy(ProxyFacts{}); len(got.Checks) != 1 || got.Checks[0].Level != OK {
 		t.Errorf("a worker: %+v", got)
+	}
+}
+
+func TestEveryProblemHasAButtonThatSettlesItOrLeadsThere(t *testing.T) {
+	now := time.Now()
+	sections := []Section{
+		Tools([]string{"gh"}, 3), Network(tailnet.Status{}, nil, now),
+		Network(tailnet.Status{Running: true, Self: tailnet.Node{Name: "desk", IP: "100.64.0.1", Expired: true},
+			Peers: []tailnet.Node{{Name: "node", IP: "100.64.0.2", KeyExpiry: now.Add(48 * time.Hour)}}}, nil, now),
+		Accounts(Service{}, 8317), Accounts(Service{Installed: true, Problem: "refused"}, 8317),
+		Accounts(Service{Installed: true, Report: &api.Report{Leading: true}}, 8317),
+		Accounts(Service{Installed: true, Report: &api.Report{Waiting: "x"}}, 8317),
+		Accounts(Service{Installed: true, Report: &api.Report{}, LoginOnly: true, ProxyVersion: "1", ProxyLatest: "2"}, 8317),
+		Agents([]string{"a"}, []string{"b"}, []string{"c"}, 1), Update("v0.1.0", "v0.2.0"),
+		T3(T3Facts{}), T3(T3Facts{Installed: true, Startup: "app", StaleQuotaKeys: 1, Ending: []string{"phone (2 days)"}}),
+		T3(T3Facts{Installed: true, NetworkAccess: true, AwaitsRestart: true, Problem: "x"}),
+		Proxy(ProxyFacts{ForeignOnPort: true, Leading: true, OwnProviders: []string{"claude"}}),
+		Proxy(ProxyFacts{Leading: true, Running: true, KeyProblem: "401"}),
+	}
+	for _, s := range sections {
+		for _, c := range s.Checks {
+			if c.Level != OK && (c.Action == nil || c.Action.Label == "") {
+				t.Errorf("%s: %q leaves the user with %q", s.Title, c.Label, c.Fix)
+			}
+		}
+	}
+}
+
+func TestALoginThatLastsForMonthsIsNotAWarning(t *testing.T) {
+	now := time.Now()
+	st := tailnet.Status{Running: true, MagicDNS: true, CertDomains: []string{"x"}, Self: tailnet.Node{Name: "desk"},
+		Peers: []tailnet.Node{{Name: "node", IP: "100.64.0.2", KeyExpiry: now.Add(164 * 24 * time.Hour)}}}
+	for _, c := range Network(st, nil, now).Checks {
+		if c.Level != OK {
+			t.Errorf("%q is a warning", c.Label)
+		}
 	}
 }

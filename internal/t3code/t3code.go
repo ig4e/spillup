@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -169,10 +170,22 @@ func (t T3) Up(ctx context.Context) error {
 type Pairing struct {
 	ID         string `json:"id"`
 	Credential string `json:"credential"`
+	// Expires is zero when an older T3 Code doesn't say.
+	Expires time.Time `json:"expiresAt"`
 }
 
-func (t T3) Pair(ctx context.Context, label string) (Pairing, error) {
-	out, err := t.run(ctx, "auth", "pairing", "create", "--json", "--ttl", "10m", "--label", label)
+// CodeLasts is how long a pairing code works unless the user picks another time.
+const CodeLasts = 10 * time.Minute
+
+// maxCodeLasts bounds a code that is lying around: whoever has it gets in.
+const maxCodeLasts = 24 * time.Hour
+
+func (t T3) Pair(ctx context.Context, label string, lasts time.Duration) (Pairing, error) {
+	if lasts <= 0 {
+		lasts = CodeLasts
+	}
+	minutes := int(min(lasts, maxCodeLasts).Round(time.Minute).Minutes())
+	out, err := t.run(ctx, "auth", "pairing", "create", "--json", "--ttl", strconv.Itoa(max(minutes, 1))+"m", "--label", label)
 	if err != nil {
 		return Pairing{}, err
 	}
@@ -235,7 +248,10 @@ func LinksTo(linked, environmentID string, hosts ...string) bool {
 	return false
 }
 
-func (t T3) Link(ctx context.Context, address, code string) error {
+// Link pairs with the T3 Code at address. T3 won't replace a link it still has when the other machine moved to
+// another address or was linked over HTTPS, so that old link to environmentID, when known, is forgotten first;
+// T3 refuses before it uses the code, so the same code then works.
+func (t T3) Link(ctx context.Context, address, code, environmentID string) error {
 	endpoint, err := url.Parse(address)
 	if err != nil || endpoint.Hostname() == "" || code == "" {
 		return errors.New("T3 linking needs an address and pairing code")
@@ -246,14 +262,30 @@ func (t T3) Link(ctx context.Context, address, code string) error {
 	}
 	defer lock.Close()
 	listed, err := t.Linked(ctx)
-	if err != nil || LinksTo(listed, "", endpoint.Hostname()) {
+	if err != nil || LinksTo(listed, environmentID, endpoint.Hostname()) {
 		return err
 	}
-	_, err = t.run(ctx, "environment", "link", address, "--pairing-code", code, "--access", LinkAccess)
+	link := func() error {
+		_, err := t.run(ctx, "environment", "link", address, "--pairing-code", code, "--access", LinkAccess)
+		return err
+	}
+	err = link()
+	if err != nil && holds(listed, environmentID) {
+		if t.Unlink(ctx, environmentID) == nil {
+			err = link()
+		}
+	}
 	if err != nil && code != "" && strings.Contains(err.Error(), code) {
 		return errors.New(strings.ReplaceAll(err.Error(), code, "[redacted]"))
 	}
 	return err
+}
+
+// holds reports whether T3 keeps any link to the environment, working or not.
+func holds(linked, environmentID string) bool {
+	var links []environmentLink
+	return environmentID != "" && json.Unmarshal([]byte(linked), &links) == nil &&
+		slices.ContainsFunc(links, func(l environmentLink) bool { return l.EnvironmentID == environmentID })
 }
 
 // EnvironmentID identifies this T3 environment independently of its network addresses.

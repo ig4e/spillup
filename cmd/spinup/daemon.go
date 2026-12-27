@@ -60,6 +60,7 @@ func (c daemonCmd) Run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	promptAtDesktop(logger)
 	go hostDashboard(ctx, cfg.UIPort, logger)
 	go hostDeviceDashboard(ctx, cfg.UIPort, logger)
 	go keepT3Linked(ctx, logger)

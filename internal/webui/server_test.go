@@ -8,7 +8,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/darkyeg/spinup/internal/access"
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/config"
 	"github.com/darkyeg/spinup/internal/doctor"
@@ -20,6 +22,7 @@ import (
 	"github.com/darkyeg/spinup/internal/skills"
 	"github.com/darkyeg/spinup/internal/t3code"
 	"github.com/darkyeg/spinup/internal/tailnet"
+	"github.com/darkyeg/spinup/internal/tooluse"
 )
 
 func TestMain(m *testing.M) {
@@ -66,29 +69,46 @@ func (*fakeBackend) SetOwn(context.Context, []string) error                     
 func (*fakeBackend) T3DesktopLink(context.Context, string) (string, error) {
 	return "t3code://pair?test=fixture", nil
 }
-func (*fakeBackend) T3State(context.Context) T3State                           { return T3State{} }
-func (*fakeBackend) T3Phones(context.Context) ([]t3code.Phone, error)          { return nil, nil }
-func (*fakeBackend) T3Pair(context.Context, string) (string, error)            { return "", nil }
-func (*fakeBackend) T3Link(context.Context, string, string) error              { return nil }
-func (*fakeBackend) RemoteState(context.Context) RemoteState                   { return RemoteState{} }
-func (*fakeBackend) SunshinePIN(context.Context, string, string, string) error { return nil }
-func (*fakeBackend) RemoteSync(context.Context) (string, error)                { return "", nil }
-func (*fakeBackend) UpdateSystem(string) error                                 { return nil }
-func (*fakeBackend) RemoteSetup(string) error                                  { return nil }
-func (*fakeBackend) RemoteClipboard(context.Context, uint32) (ClipboardText, error) {
+func (*fakeBackend) T3State(context.Context) T3State                  { return T3State{} }
+func (*fakeBackend) T3Phones(context.Context) ([]t3code.Phone, error) { return nil, nil }
+func (*fakeBackend) T3Pair(context.Context, string, time.Duration) (t3code.Pairing, error) {
+	return t3code.Pairing{}, nil
+}
+func (*fakeBackend) T3Links(context.Context) (t3code.Access, error)                   { return t3code.Access{}, nil }
+func (*fakeBackend) T3CodeWaiting(context.Context, string) (bool, error)              { return false, nil }
+func (*fakeBackend) T3Revoke(context.Context, string) error                           { return nil }
+func (*fakeBackend) T3Unlink(context.Context, string) error                           { return nil }
+func (*fakeBackend) AskDesktop(context.Context, uint32, string) error                 { return nil }
+func (*fakeBackend) SetAccessPolicy(access.Policy) error                              { return nil }
+func (*fakeBackend) OwnClipboard(context.Context) (ClipboardText, error)              { return ClipboardText{}, nil }
+func (*fakeBackend) SetOwnClipboard(context.Context, string) error                    { return nil }
+func (*fakeBackend) SetHostClipboard(context.Context, string, string) error           { return nil }
+func (*fakeBackend) SetRemoteClipboard(context.Context, uint32, string, string) error { return nil }
+func (*fakeBackend) T3Link(context.Context, string, string, string) error             { return nil }
+func (*fakeBackend) RemoteState(context.Context) RemoteState                          { return RemoteState{} }
+func (*fakeBackend) SunshinePIN(context.Context, string, string, string) error        { return nil }
+func (*fakeBackend) RemoteSync(context.Context) (string, error)                       { return "", nil }
+func (*fakeBackend) UpdateSystem(string) error                                        { return nil }
+func (*fakeBackend) RemoteSetup(string) error                                         { return nil }
+func (*fakeBackend) RemoteClipboard(context.Context, uint32, string) (ClipboardText, error) {
 	return ClipboardText{}, nil
 }
 func (*fakeBackend) HostClipboard(context.Context, string) (ClipboardText, error) {
 	return ClipboardText{}, nil
 }
-func (*fakeBackend) RemoteWebPort() int                             { return 1 }
-func (*fakeBackend) RestartService() error                          { return nil }
-func (*fakeBackend) AnswerSetup(string, bool) error                 { return nil }
-func (*fakeBackend) SetHubOnly(bool) error                          { return nil }
-func (*fakeBackend) ScanDevices(context.Context) ([]Device, error)  { return nil, nil }
-func (*fakeBackend) T3EnableLinking() error                         { return nil }
-func (*fakeBackend) T3Setup(context.Context) error                  { return nil }
-func (*fakeBackend) RunFix(context.Context, string) (string, error) { return "", nil }
+func (*fakeBackend) RemoteWebPort() int                            { return 1 }
+func (*fakeBackend) RestartService() error                         { return nil }
+func (*fakeBackend) AnswerSetup(string, bool) error                { return nil }
+func (*fakeBackend) SetHubOnly(bool) error                         { return nil }
+func (*fakeBackend) ScanDevices(context.Context) ([]Device, error) { return nil, nil }
+func (*fakeBackend) T3EnableLinking() error                        { return nil }
+func (*fakeBackend) ToolUse(context.Context, int) tooluse.Summary  { return tooluse.Summary{} }
+func (*fakeBackend) T3Usage(context.Context, time.Time, time.Time, string) (t3code.Usage, error) {
+	return t3code.Usage{}, nil
+}
+func (*fakeBackend) SetT3Startup(context.Context, t3code.Startup) error { return nil }
+func (*fakeBackend) T3Setup(context.Context) error                      { return nil }
+func (*fakeBackend) RunFix(context.Context, string) (string, error)     { return "", nil }
 func (*fakeBackend) PreviewSetup(_ context.Context, name, _ string) (SetupPreview, error) {
 	return SetupPreview{Name: name, Role: config.HoldNever, Changes: []SetupChange{}}, nil
 }

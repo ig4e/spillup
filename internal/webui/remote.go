@@ -32,7 +32,7 @@ var dashboardClient = &http.Client{
 }
 
 func stripDashboardHeaders(h http.Header) {
-	for _, name := range []string{"Cookie", "Origin", "Referer", "Authorization", "X-Management-Key", api.KeyHeader, api.APIKeyHeader, panelHeader} {
+	for _, name := range []string{"Cookie", "Origin", "Referer", "Authorization", "X-Management-Key", api.KeyHeader, api.APIKeyHeader, panelHeader, DeviceHeader} {
 		h.Del(name)
 	}
 }
@@ -54,7 +54,7 @@ func (s *Server) serveRemote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid dashboard route")
 		return
 	}
-	if !strings.HasPrefix(route, "term/") || !strings.HasSuffix(route, "/out") {
+	if !isTransfer(route) && (!strings.HasPrefix(route, "term/") || !strings.HasSuffix(route, "/out")) {
 		ctx, cancel := context.WithTimeout(r.Context(), 80*time.Second)
 		defer cancel()
 		r = r.WithContext(ctx)
@@ -69,6 +69,7 @@ func (s *Server) serveRemote(w http.ResponseWriter, r *http.Request) {
 			for k, v := range rm.Header {
 				pr.Out.Header[k] = v
 			}
+			pr.Out.Header.Set(DeviceHeader, s.deviceOf(r.Context()))
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			resp.Header.Del("Set-Cookie")

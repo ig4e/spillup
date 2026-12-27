@@ -5,6 +5,7 @@ import (
 
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/config"
+	"github.com/darkyeg/spinup/internal/doctor"
 	"github.com/darkyeg/spinup/internal/logins"
 )
 
@@ -70,6 +71,14 @@ type Check struct {
 	Level string `json:"level"`
 	Label string `json:"label"`
 	Fix   string `json:"fix,omitempty"`
+	// Action is the button that settles it, or takes you to where it's settled.
+	Action *CheckAction `json:"action,omitempty"`
+}
+
+type CheckAction struct {
+	Kind   doctor.ActionKind `json:"kind"`
+	Label  string            `json:"label"`
+	Target string            `json:"target,omitempty"`
 }
 
 type Section struct {

@@ -8,6 +8,13 @@ import (
 	"github.com/darkyeg/spinup/internal/logins"
 )
 
+// recovering is true while nobody holds the accounts and this machine is the one they come back to. Until
+// Tailscale has answered once, this machine doesn't know its own name, so it can't say they are elsewhere.
+func (m *Machine) recovering(st standing) bool {
+	self := m.tail.selfName()
+	return !st.Leading && st.Leader != "" && (self == "" || st.Leader == self)
+}
+
 // Report describes this machine.
 func (m *Machine) Report() api.Report {
 	now := time.Now()
@@ -20,6 +27,7 @@ func (m *Machine) Report() api.Report {
 	}
 	if m.hold().CanHold() {
 		r.Epoch, r.Leader = st.Epoch, st.Leader
+		r.Recovering = m.recovering(st)
 	}
 	if m.o.Proxy != nil {
 		r.ProxyRunning = m.o.Proxy.Running()

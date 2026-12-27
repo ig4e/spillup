@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/darkyeg/spinup/internal/access"
 	"github.com/darkyeg/spinup/internal/atomicfile"
 )
 
@@ -69,6 +70,10 @@ type Config struct {
 	DeviceAccess bool `json:"device_access"`
 	// Terminals lets the dashboard, here or on your other devices, open a shell on this machine.
 	Terminals bool `json:"terminals"`
+	// Access is how each thing your other devices can do here is allowed; read it through AccessPolicy.
+	Access access.Policy `json:"access,omitempty"`
+	// T3Startup is how you chose T3 Code to start here (t3code.Startup); empty means its background service.
+	T3Startup string `json:"t3_startup,omitempty"`
 	// OwnAuthDir keeps this machine's own logins; nothing syncs it, so no other machine refreshes them.
 	OwnAuthDir string `json:"own_auth_dir"`
 }
@@ -76,6 +81,32 @@ type Config struct {
 // FailoverAfter is how long Tailscale must report the leader offline before another machine leads.
 func (c Config) FailoverAfter() time.Duration {
 	return time.Duration(c.FailoverAfterSeconds) * time.Second
+}
+
+// AccessPolicy is Access with the two older switches applied: DeviceAccess and Terminals, when off, win. Files
+// follow terminals until they get a mode of their own, since a shell could already read and write them.
+func (c Config) AccessPolicy() access.Policy {
+	p := access.Policy{}
+	for _, capability := range access.Capabilities {
+		p[capability] = c.Access.Mode(capability)
+	}
+	if !c.DeviceAccess {
+		p[access.Dashboard] = access.Off
+	}
+	if !c.Terminals {
+		p[access.Terminal] = access.Off
+		if _, chosen := c.Access[access.Files]; !chosen {
+			p[access.Files] = access.Off
+		}
+	}
+	return p
+}
+
+// SetAccessPolicy keeps the modes, and the older switches in step with them.
+func (c *Config) SetAccessPolicy(p access.Policy) {
+	c.Access = p
+	c.DeviceAccess = p.Mode(access.Dashboard) != access.Off
+	c.Terminals = p.Mode(access.Terminal) != access.Off
 }
 
 func (c Config) ProxyExe() string {

@@ -162,6 +162,9 @@ func (m *Machine) fenceIfCutOff(why string) {
 		m.activity.hurry()
 		m.releaseLocally(why + " for too long; another machine may take over")
 	}
+	if m.recovering(m.ledger.view(time.Now())) {
+		m.waitFor(why + "; the accounts come back by themselves when it answers")
+	}
 }
 
 // drainRequests lets the requests running through the proxy finish, still serving new ones, for at most limit.
