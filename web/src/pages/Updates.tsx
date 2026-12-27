@@ -13,6 +13,7 @@ export function UpdatesSection() {
   const { pending, run } = useAction();
   const auto = useOptimisticSetting(api.update, update.data, api.setAutoUpdate, (previous, enabled) => ({ ...previous, auto: enabled }));
   const remote = useRemote();
+  const [asking, setAsking] = useState(false);
   const data = auto.data;
   const newer = data?.latest && data.latest.replace(/^v/, "") !== data.current.replace(/^v/, "");
 
@@ -27,9 +28,10 @@ export function UpdatesSection() {
       ) : (
         <>
           <div className="verdict">
-            <IconTile icon={newer ? CloudDownload : RefreshCw} color={newer ? "blue" : "green"} size="lg" />
-            <h2>{!data.latest ? "Release check unavailable" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</h2>
-            <p>This machine runs {data.current}.</p>
+            <IconTile icon={newer ? CloudDownload : RefreshCw} color={newer ? "blue" : data.latest ? "green" : "gray"} size="lg" />
+            <h2>{!data.latest ? "Couldn’t Check for Updates" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</h2>
+            <p>{data.latest ? `This machine runs ${data.current}.` : `GitHub didn’t answer. This machine runs ${data.current}.`}</p>
+            {data.latest ? null : <Button size="md" variant="secondary" isPending={asking} onPress={async () => { setAsking(true); try { await update.reload(); } finally { setAsking(false); } }}>Try Again</Button>}
             {newer ? (
               <Button size="md" isPending={pending === "update"} onPress={() => run("update", api.startUpdate)}>
                 <>Update Now</>

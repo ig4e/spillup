@@ -21,8 +21,22 @@ type Release struct {
 	digests map[string]string
 }
 
+// checksums is the file a project lists its release's SHA-256 sums in.
+const checksums = "checksums.txt"
+
 // Latest is the newest release of repo ("owner/name").
 func Latest(ctx context.Context, repo string) (Release, error) {
+	rel, err := fromAPI(ctx, repo)
+	if err == nil {
+		return rel, nil
+	}
+	if found, pageErr := fromPage(ctx, repo); pageErr == nil {
+		return found, nil
+	}
+	return Release{}, err
+}
+
+func fromAPI(ctx context.Context, repo string) (Release, error) {
 	var raw struct {
 		TagName string `json:"tag_name"`
 		Assets  []struct {
@@ -31,7 +45,7 @@ func Latest(ctx context.Context, repo string) (Release, error) {
 			Digest string `json:"digest"`
 		} `json:"assets"`
 	}
-	data, err := get(ctx, "https://api.github.com/repos/"+repo+"/releases/latest", 4<<20)
+	data, err := get(ctx, apiHost+"/repos/"+repo+"/releases/latest", 4<<20)
 	if err != nil {
 		return Release{}, err
 	}
@@ -61,7 +75,7 @@ func (r Release) Fetch(ctx context.Context, name string) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("release %s has no %s", r.Version, name)
 	}
-	sumsURL, ok := r.assets["checksums.txt"]
+	sumsURL, ok := r.assets[checksums]
 	if !ok {
 		return r.fetchByDigest(ctx, name, url)
 	}
