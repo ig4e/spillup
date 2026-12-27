@@ -5,7 +5,8 @@ import { Button } from "./Button";
 import { Sheet } from "./Sheet";
 import { Group, Row } from "./ui";
 
-export interface PageSection { id: string; title: string; node: ReactNode }
+/** `urgent` shows it even when it was put away: something in it needs you. */
+export interface PageSection { id: string; title: string; node: ReactNode; urgent?: boolean }
 
 /** A page's parts in the order you like, without the ones you don't need. Its Edit button is at the end, as in Today View. */
 export function Sections({ page, items }: { page: string; items: (PageSection | null | false | undefined)[] }) {
@@ -20,7 +21,7 @@ export function Sections({ page, items }: { page: string; items: (PageSection | 
   const ids = all.map(i => i.id);
   const order = arranged(ids, now).map(id => all.find(i => i.id === id)!);
   return <>
-    {order.map(s => now.hidden.includes(s.id) ? null : <Fragment key={s.id}>{s.node}</Fragment>)}
+    {order.map(s => now.hidden.includes(s.id) && !s.urgent ? null : <Fragment key={s.id}>{s.node}</Fragment>)}
     <div className="mt-2 mb-4 flex justify-center"><Button variant="secondary" onPress={() => setEditing(true)}>Edit</Button></div>
     <Sheet open={editing} onClose={() => setEditing(false)} title="Edit Page">
       <Group>

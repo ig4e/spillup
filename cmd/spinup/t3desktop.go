@@ -45,7 +45,7 @@ func desktopPairing(ctx context.Context, st tailnet.Status, node tailnet.Node, b
 	client := api.Client{HTTP: httpClient, APIKey: apiKey, MaxResponseBytes: 1 << 20}
 	var info webui.T3State
 	if err := client.Get(ctx, bridge, &info); err != nil || !info.Installed || info.EnvironmentID == "" || info.Port <= 0 || info.Port > 65535 {
-		return "", errors.New("the machine didn't report a T3 environment; run spinup t3 setup there")
+		return "", errors.New("T3 Code isn't set up on that machine yet; press Set Up under its name first")
 	}
 	address := t3TailnetURL(st, node, info.Port)
 	if address == "" {

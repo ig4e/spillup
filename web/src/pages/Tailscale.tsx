@@ -1,4 +1,5 @@
 import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
 import { ExternalLink, Globe, KeyRound, Network, Waypoints } from "lucide-react";
 import { useOverview } from "../lib/overview";
 import { Button } from "../components/Button";
@@ -25,21 +26,19 @@ export function TailscalePage() {
       {machines.loading ? (
         <GroupSkeleton rows={3} />
       ) : machines.data ? (
-        <>
-          <Group footer={machines.refreshError ? "Showing the last available network status." : undefined}>
+        <Sections page="network" items={[
+          { id: "here", title: "This Machine", node: <Group footer={machines.refreshError ? "Showing the last available network status." : undefined}>
             <Row icon={<BrandTile brand="tailscale" icon={Waypoints} />} title="This machine" value={<span className="flex items-center gap-1.5"><Dot tone={self?.online ? "success" : "danger"} /> {self?.name ?? data?.name ?? "—"}</span>} />
             <Row icon={<IconTile icon={Globe} color="blue" />} title="Address" value={self?.ip ? <Mono copy>{self.ip}</Mono> : <span className="text-muted">—</span>} />
             {self?.dns_name ? <Row icon={<IconTile icon={Network} color="teal" />} title="Name" value={<Mono copy>{self.dns_name}</Mono>} /> : null}
             <Row icon={<IconTile icon={ExternalLink} color="gray" />} title="Admin Console" tone="accent" onPress={() => window.open("https://login.tailscale.com/admin/machines", "_blank", "noopener")} />
-          </Group>
-          {expiring.length ? (
-            <Group title="Logins Ending Soon">
+          </Group> },
+          expiring.length > 0 && { id: "expiring", title: "Logins Ending Soon", urgent: true, node: <Group title="Logins Ending Soon">
               {expiring.map((m) => (
                 <Row key={m.name} icon={<IconTile icon={KeyRound} color="orange" />} title={m.name} value={`expires ${relative(m.key_expiry)}`} accessory={<Button variant="secondary" onPress={() => window.open(`https://login.tailscale.com/admin/machines/${m.ip}`, "_blank", "noopener")}>Turn Off Expiry</Button>} />
               ))}
-            </Group>
-          ) : null}
-          <Group title="Devices" footer={`${all.filter((m) => m.online).length} of ${all.length} online`}>
+            </Group> },
+          { id: "devices", title: "Devices", node: <Group title="Devices" footer={`${all.filter((m) => m.online).length} of ${all.length} online`}>
             {all.map((m) => {
               return (
                 <Row
@@ -51,9 +50,9 @@ export function TailscalePage() {
                 />
               );
             })}
-          </Group>
-          <Scan />
-        </>
+          </Group> },
+          { id: "scan", title: "Find spillup", node: <Scan /> },
+        ]} />
       ) : null}
     </>
   );

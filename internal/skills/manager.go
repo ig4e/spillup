@@ -187,7 +187,7 @@ func (m Manager) fetchMissing(ctx context.Context, entry sourceEntry) error {
 	case len(missing) == 0:
 		return nil
 	case m.install == nil:
-		return fmt.Errorf("%s: %s not in your library yet; run `spinup skills sync` on a machine with Node.js",
+		return fmt.Errorf("%s: %s not in your library yet; it arrives once one of your machines with Node.js has synced",
 			entry.Source, strings.Join(missing, ", "))
 	}
 	m.logf("Fetching from %s: %s", entry.Source, strings.Join(missing, ", "))

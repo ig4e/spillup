@@ -6,6 +6,7 @@ import { useConfirm } from "../components/Confirm";
 import { DocumentHistory } from "../components/DocumentHistory";
 import { ActionMenu } from "../components/Menu";
 import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
 import { ProgressLine } from "../components/Progress";
 import { Segmented } from "../components/Segmented";
 import { Sheet } from "../components/Sheet";
@@ -54,14 +55,14 @@ export function SkillsPage() {
       {skills.error ? <Problem title="Couldn’t read your skills" action={<Button variant="secondary" onPress={skills.reload}>Try Again</Button>}>{skills.error.message}</Problem> : null}
       {data?.clashes?.map(c => <Problem key={c.name} title={`Two skills are called “${c.name}”`}>Agents reach only one of them ({c.folders.join(", ")}). Rename one, or remove it.</Problem>)}
 
-      {data ? <>
-        <Cost data={data} />
-        <SharedList skills={data.shared.filter(s => !s.private)} reload={skills.reload} saving={mode.pending} setMode={switchMode} manage={manage} />
-        <HereList data={data} reload={skills.reload} saving={mode.pending || !canScope} setMode={switchMode} manage={manage} local={local} />
-        <Group><Row icon={<IconTile icon={RefreshCw} color="blue" />} title="Sync Now" tone="accent" busy={pending === "sync"} onPress={pending ? undefined : () => run("sync", api.syncSkills, skills.reload)} /></Group>
-        <RemovedList skills={data.removed} reload={skills.reload} />
-        {local ? <DocumentHistory onRestored={skills.reload} /> : null}
-      </> : skills.loading ? <><GroupSkeleton rows={1} /><GroupSkeleton rows={6} title="In Your Library" /></> : null}
+      {data ? <Sections page="skills" items={[
+        { id: "cost", title: "Cost per Session", node: <Cost data={data} /> },
+        { id: "library", title: "In Your Library", node: <SharedList skills={data.shared.filter(s => !s.private)} reload={skills.reload} saving={mode.pending} setMode={switchMode} manage={manage} /> },
+        data.only_here.length + data.shared.filter(s => s.private).length > 0 && { id: "here", title: "Only on This Machine", node: <HereList data={data} reload={skills.reload} saving={mode.pending || !canScope} setMode={switchMode} manage={manage} local={local} /> },
+        { id: "sync", title: "Sync", node: <Group><Row icon={<IconTile icon={RefreshCw} color="blue" />} title="Sync Now" tone="accent" busy={pending === "sync"} onPress={pending ? undefined : () => run("sync", api.syncSkills, skills.reload)} /></Group> },
+        data.removed.length > 0 && { id: "removed", title: "Recently Removed", node: <RemovedList skills={data.removed} reload={skills.reload} /> },
+        local && { id: "history", title: "Revision History", node: <DocumentHistory onRestored={skills.reload} /> },
+      ]} /> : skills.loading ? <><GroupSkeleton rows={1} /><GroupSkeleton rows={6} title="In Your Library" /></> : null}
 
       {local ? <AddSkills canScope={canScope} open={adding && !!data} onClose={() => setAdding(false)} onAdded={skills.reload} /> : null}
       {scope && canScope ? <ScopeDialog skill={scope} close={() => setScope(null)} reload={skills.reload} /> : null}

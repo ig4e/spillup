@@ -1,4 +1,5 @@
 import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
 import { Appearance } from "../components/Appearance";
 import { Clock, FolderGit2, Heart, Lock, Network, Server, ShieldCheck, Undo2 } from "lucide-react";
 import { useOverview } from "../lib/overview";
@@ -17,22 +18,19 @@ export function SettingsPage() {
     <>
       <PageBar title="Settings" />
 
-      <Appearance />
-
-      {remote ? null : <DevicesGroup />}
-
-      <Group
+      <Sections page="settings" items={[
+        { id: "look", title: "Appearance", node: <Appearance /> },
+        !remote && { id: "devices", title: "Your Devices", node: <DevicesGroup /> },
+        { id: "service", title: "Accounts Service", node: <Group
         title="Accounts Service"
       >
         <Row icon={<IconTile icon={Server} color="green" />} title="Role" value={data ? holdName[data.hold] : "—"} to="/machines" />
         <Row icon={<IconTile icon={Network} color="teal" />} title="Address" value={data?.router_url ? <Mono copy>{data.router_url}</Mono> : data ? "Unavailable" : "—"} />
         <Row icon={<IconTile icon={Clock} color="orange" />} title="Take Over After" value={data ? `${Math.round(data.settings.failover_after_seconds / 60)} minutes` : "—"} />
         <Row icon={<IconTile icon={Undo2} color="indigo" />} title="Return to Main" value={data ? (data.settings.auto_failback ? "Automatically" : "Manually") : "—"} />
-      </Group>
-
-      {remote || !data?.installed ? null : <SetupPreview />}
-
-      <Group title="About">
+      </Group> },
+        !remote && !!data?.installed && { id: "setup", title: "Setup Preview", node: <SetupPreview /> },
+        { id: "about", title: "About", node: <Group title="About">
         <Row icon={<img src="/icon.svg" alt="" className="size-[30px] rounded-[8.5px]" />} title="spillup" value={data ? `${data.version} · ${osName(data.os)}` : "—"} />
         <Row
           icon={<BrandTile brand="github" icon={FolderGit2} />}
@@ -47,7 +45,8 @@ export function SettingsPage() {
           value="darkyeg/spinup"
           onPress={() => window.open("https://github.com/darkyeg/spinup", "_blank", "noopener")}
         />
-      </Group>
+      </Group> },
+      ]} />
     </>
   );
 }

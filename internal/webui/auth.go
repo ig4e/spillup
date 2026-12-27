@@ -36,7 +36,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if !s.validToken(token) {
-		http.Error(w, "this link is out of date: run `spinup ui` again", http.StatusUnauthorized)
+		http.Error(w, "this link is out of date: open spillup from its icon again", http.StatusUnauthorized)
 		return true
 	}
 	http.SetCookie(w, &http.Cookie{

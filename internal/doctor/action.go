@@ -25,3 +25,8 @@ func (c Check) do(kind ActionKind, label, target string) Check {
 func (c Check) run(label string) Check { return c.do(Run, label, c.Fix) }
 
 func (c Check) repair() Check { return c.do(Repair, "Repair", "") }
+
+// NotTailscaleOperator is a Linux machine whose Tailscale takes orders only from an administrator; setup changes that.
+func NotTailscaleOperator() Check {
+	return warn("network.operator", "Tailscale asks for an administrator here, so HTTPS for your devices can't be turned on", "spinup setup").repair()
+}

@@ -283,7 +283,7 @@ func (m Manager) RestoreAuthored(ctx context.Context, name, id, before string) e
 		return nil
 	}
 	if err := m.applyAuthored(ctx, name); err != nil {
-		return fmt.Errorf("revision restored; run spinup skills sync to apply it locally: %w", err)
+		return fmt.Errorf("the revision is back in your library, but not on this machine yet; Sync Now puts it here: %w", err)
 	}
 	return nil
 }

@@ -148,7 +148,7 @@ func (cliBackend) Panel(target string) (webui.Panel, error) {
 	}
 	rep, err := localService(cfg, "").report()
 	if err != nil {
-		return webui.Panel{}, fmt.Errorf("spillup's accounts service isn't answering on port %d: is another program, such as an old CLIProxyAPI, using it? Stop that program, then run `spinup setup` again", cfg.Port)
+		return webui.Panel{}, fmt.Errorf("spillup's accounts service isn't answering on port %d: is another program, such as an old CLIProxyAPI, using it? Stop that program, then press Repair in Doctor", cfg.Port)
 	}
 	switch target {
 	case "own":

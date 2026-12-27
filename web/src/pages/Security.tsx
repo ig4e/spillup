@@ -1,4 +1,5 @@
 import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
 import { ClipboardList, Folder, KeyRound, LayoutDashboard, MonitorPlay, ShieldCheck, SlidersHorizontal, SquareTerminal, UserX, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../components/Button";
@@ -41,33 +42,30 @@ export function SecurityPage() {
     <>
       <PageBar title="Security" />
       {!state ? door.error ? <Group><Row wrap title="Security settings didn’t open" subtitle={door.error.message} /></Group> : <GroupSkeleton rows={6} /> : <>
-        {state.editable ? (
-          <Group footer="Questions appear on this computer’s screen.">
+        <Sections page="security" items={[
+          state.editable && { id: "all", title: "All Access", node: <Group footer="Questions appear on this computer’s screen.">
             <Row icon={<IconTile icon={ShieldCheck} color="green" />} title="All Access" busy={pending === "all"}
               accessory={<ChoiceMenu label="For everything" value={(same ?? "mixed") as AccessMode} disabled={!!pending} options={same ? modes.filter(m => m.id !== "off") : [...modes.filter(m => m.id !== "off"), { id: "mixed" as AccessMode, label: "Mixed" }]}
                 onChange={m => { if (all[m]) void set(all[m], "all"); }} />} />
-          </Group>
-        ) : null}
-        <Group title="Your Devices Can Use" footer={state.editable ? undefined : `Change these on ${state.machine || remote} itself.`}>
+          </Group> },
+          { id: "each", title: "Your Devices Can Use", node: <><Group title="Your Devices Can Use" footer={state.editable ? undefined : `Change these on ${state.machine || remote} itself.`}>
           {things.map(t => (
             <Row key={t.id} icon={<IconTile icon={t.icon} color={t.color} />} title={t.title} busy={pending === t.id}
               accessory={state.editable ? <ChoiceMenu label={t.title} value={state.modes[t.id]} disabled={!!pending} options={modes} onChange={m => { setShown(t.id); void set({ [t.id]: m }, t.id); }} />
                 : <span className="text-[13px] text-muted">{modes.find(m => m.id === state.modes[t.id])?.label}</span>} />
           ))}
-        </Group>
-        {state.editable && shown === "dashboard" && state.modes.dashboard === "off" ? <p role="status" className="-mt-4 mb-7 px-4 text-[13px] text-muted lg:px-1">Your phone can’t open this dashboard any more. Turn it back on here.</p> : null}
-        {state.editable ? (
-          <Group title="Allowed Devices">
+        </Group>{state.editable && shown === "dashboard" && state.modes.dashboard === "off" ? <p role="status" className="-mt-4 mb-7 px-4 text-[13px] text-muted lg:px-1">Your phone can’t open this dashboard any more. Turn it back on here.</p> : null}</> },
+          state.editable && { id: "allowed", title: "Allowed Devices", node: <Group title="Allowed Devices">
             {devices.length ? devices.map(d => {
               const theirs = state.remembered.filter(r => r.device === d);
               return <Row key={d} icon={<IconTile icon={KeyRound} color="green" />} title={d} busy={pending === d}
                 subtitle={`${theirs.map(r => capabilityName[r.capability]).join(", ")} · since ${relative(theirs[0].since)}`}
                 accessory={<ActionMenu label={`Access of ${d}`} actions={[{ id: "forget", label: "Forget This Device", icon: <UserX />, destructive: true, onSelect: () => void run(d, () => api.forgetDevice(d), door.reload) }]} />} />;
             }) : <Row title={<span className="text-muted">None yet</span>} />}
-          </Group>
-        ) : null}
-        <SSHGroup />
-        {state.editable ? <KeysGroup /> : null}
+          </Group> },
+          { id: "ssh", title: "SSH", node: <SSHGroup /> },
+          state.editable && { id: "keys", title: "Keys", node: <KeysGroup /> },
+        ]} />
         {door.refreshError ? <div className="flex justify-center"><Button variant="secondary" onPress={door.reload}>Check Again</Button></div> : null}
       </>}
     </>

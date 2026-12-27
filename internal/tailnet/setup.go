@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/user"
 	"time"
 
 	"github.com/darkyeg/spinup/internal/host"
@@ -48,6 +49,15 @@ func Setup(ctx context.Context, name string) error {
 		}
 	} else if host.Windows {
 		_, _ = shell.Output(ctx, bin, "set", "--unattended")
+	}
+	if !MayManage(ctx) {
+		me, err := user.Current()
+		if err == nil {
+			err = shell.AsRoot(ctx, bin, "set", "--operator="+me.Username)
+		}
+		if err != nil {
+			fmt.Println("==> Tailscale still asks for an administrator, so HTTPS for your devices stays off: " + err.Error())
+		}
 	}
 	st, err := cli.Status(ctx)
 	if err != nil {

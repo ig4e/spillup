@@ -92,7 +92,7 @@ func (b cliBackend) RestoreDocument(ctx context.Context, path, id, before string
 	}
 	_, err := agentconfig.Install(agentconfig.Sources{Spinup: repo, Yours: lib}, agentconfig.HostHomes())
 	if err != nil {
-		return fmt.Errorf("revision restored; run spinup agents to apply it locally: %w", err)
+		return fmt.Errorf("the revision is back in your library, but not in this machine's agents yet; Repair in Doctor puts it there: %w", err)
 	}
 	return nil
 }

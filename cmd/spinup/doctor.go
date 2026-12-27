@@ -122,7 +122,11 @@ func networkSection(ctx context.Context) doctor.Section {
 		})
 	}
 	wg.Wait()
-	return doctor.Network(st, paths, time.Now())
+	section := doctor.Network(st, paths, time.Now())
+	if st.Running && !tailnet.MayManage(ctx) {
+		section.Checks = append(section.Checks, doctor.NotTailscaleOperator())
+	}
+	return section
 }
 
 func accountsSection(ctx context.Context) doctor.Section {

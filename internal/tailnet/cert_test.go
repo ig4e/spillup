@@ -51,3 +51,15 @@ func TestSecureNameNeedsHTTPSOnTheTailnet(t *testing.T) {
 		t.Errorf("name = %q", st.SecureName())
 	}
 }
+
+func TestOperatorIsRead(t *testing.T) {
+	withLocalAPI(t, daemonAnswering(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/localapi/v0/prefs" {
+			t.Errorf("asked for %s", r.URL)
+		}
+		_, _ = w.Write([]byte(`{"OperatorUser":"someone","WantRunning":true}`))
+	}))
+	if got, err := operatorUser(t.Context()); err != nil || got != "someone" {
+		t.Fatalf("operator %q, %v", got, err)
+	}
+}

@@ -80,7 +80,7 @@ function Gate({ machine, source, error, checking, retry }: {
     detail = `Its Security settings turn this off for ${refusal.device}.`;
   } else if (status === 401) {
     title = "Sign in again";
-    detail = "This window’s sign-in is out of date. Open spillup from its icon, or run spinup ui, for a new one.";
+    detail = "This window’s sign-in is out of date. Open spillup from its icon.";
   } else if (checking && !error) {
     title = "Opening";
     detail = machine ?? "";

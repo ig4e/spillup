@@ -44,7 +44,7 @@ func Certificate(ctx context.Context, name string) (tls.Certificate, error) {
 	case http.StatusOK:
 		return tls.X509KeyPair(data, data)
 	case http.StatusForbidden:
-		return tls.Certificate{}, errors.New("Tailscale lets only its operator have certificates here: run `sudo tailscale set --operator=$USER` once")
+		return tls.Certificate{}, errors.New("Tailscale here still asks for an administrator. Press Repair in Doctor, then turn this on again")
 	}
 	return tls.Certificate{}, fmt.Errorf("Tailscale made no certificate: %s", strings.TrimSpace(string(data)))
 }

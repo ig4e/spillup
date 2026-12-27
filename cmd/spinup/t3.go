@@ -228,7 +228,7 @@ func reconcileT3Links(ctx context.Context, outgoingOnly bool) (string, error) {
 		case !m.state.Installed:
 			continue
 		case !m.state.LinkingOn:
-			failed = append(failed, m.Name+": Linked environments is off; run spinup t3 setup there")
+			failed = append(failed, m.Name+": linking is off there; press Set Up Again under its name")
 		case !m.state.NetworkAccess || m.state.AwaitsRestart:
 			failed = append(failed, m.Name+": enable T3 Code Network access and reopen T3 Code")
 		case m.state.Problem != "":

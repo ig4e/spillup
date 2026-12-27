@@ -1,4 +1,5 @@
 import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
 import { Button } from "../components/Button";
 import { CircleAlert, CircleCheck, CircleX, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -104,21 +105,17 @@ function Checks() {
               : byItself.length ? <Button size="md" isDisabled={!!pending} onPress={fixAll}>{byItself.length === 1 ? "Fix It" : `Fix ${byItself.length} Problems`}</Button> : null}
           </div>
           {progress ? <TaskLog progress={progress} connectionError={connectionError} hint="Approve any administrator prompt on this machine." onRetry={() => setProgress(null)} onDone={() => { setProgress(null); void doctor.reload(); }} /> : null}
-          {data.sections.map((section) => (
-            <Group key={section.title} id={doctorAnchor(section.title)} className="scroll-mt-20" title={section.title}>
-              {section.checks.map((c, i) => (
-                <Row
-                  key={i}
-                  icon={<Mark level={c.level} />}
-                  wrap
-                  title={c.label}
-                  accessory={c.action ? (
+          <Sections page="doctor" items={data.sections.map(section => ({
+            id: section.title, title: section.title, urgent: section.checks.some(c => c.level === "fail"), node: (
+              <Group id={doctorAnchor(section.title)} className="scroll-mt-20" title={section.title}>
+                {section.checks.map((c, i) => (
+                  <Row key={i} wrap icon={<Mark level={c.level} />} title={c.label} accessory={c.action ? (
                     <Button variant={c.level === "ok" ? "secondary" : "primary"} isPending={pending === (c.action.kind === "repair" ? "repair" : c.action.target)} isDisabled={!!pending} onPress={() => act(c.action!)}>{c.action.label}</Button>
-                  ) : undefined}
-                />
-              ))}
-            </Group>
-          ))}
+                  ) : undefined} />
+                ))}
+              </Group>
+            ),
+          }))} />
         </>
       ) : null}
       {(data || doctor.error) && <SupportSnapshot doctor={data} stale={!!doctor.refreshError} />}
