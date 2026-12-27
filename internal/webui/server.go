@@ -20,6 +20,7 @@ import (
 	"github.com/darkyeg/spinup/internal/files"
 	"github.com/darkyeg/spinup/internal/logins"
 	"github.com/darkyeg/spinup/internal/mcp"
+	"github.com/darkyeg/spinup/internal/power"
 	"github.com/darkyeg/spinup/internal/proxy"
 	"github.com/darkyeg/spinup/internal/remoteweb"
 	"github.com/darkyeg/spinup/internal/skills"
@@ -122,6 +123,9 @@ type Backend interface {
 	SSHState(ctx context.Context) SSHState
 	SSHEnable(on bool, actionID string) error
 	SSHSync(ctx context.Context) (string, error)
+
+	// Power locks this machine's screen, puts it to sleep, restarts it or shuts it down.
+	Power(context.Context, power.Action) error
 
 	// Panel is the CLIProxyAPI behind a Management Center view: "shared" (holders only) or "own".
 	Panel(target string) (Panel, error)
@@ -289,10 +293,12 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	change("remote/sync", s.serveRemoteSync)
 	change("remote/setup", s.serveRemoteSetup)
 	change("processes/end", s.serveEndProcess)
+	read("processes/detail", s.serveProcess)
+	change("power", s.servePower)
 	read("activity", s.serveActivity)
 	read("activity/jobs", s.serveJobs)
 	read("machines/history", s.serveHealthTimeline)
-	read("stats", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, s.stats.Stats()) })
+	read("stats", s.serveStats)
 	read("apps", s.serveApps)
 	read("t3/usage", s.serveT3Usage)
 	read("tools/usage", s.serveToolUse)

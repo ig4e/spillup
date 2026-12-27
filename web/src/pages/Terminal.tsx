@@ -1,14 +1,15 @@
+import { PageBar } from "../components/PageBar";
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import { ClipboardPaste, Plus, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import { OsTile } from "../components/brand";
 import { Button } from "../components/Button";
 import { KeyBar, arrows, useModifiers } from "../components/KeyBar";
+import { ActionMenu } from "../components/Menu";
 import { LoadingPane } from "../components/Progress";
-import { LargeTitle } from "../components/ui";
+
 import { api } from "../lib/api";
 import { copyText, readLocalText } from "../lib/clipboard";
 import { targetOf, useOnlineMachines } from "../lib/fleet";
@@ -22,7 +23,7 @@ const light: ITheme = {
   selectionBackground: "#b4d5fe",
 };
 const dark: ITheme = {
-  background: "#1e1e1e",
+  background: "#1c1c1e",
   foreground: "#e5e5e7",
   cursor: "#e5e5e7",
   selectionBackground: "#3f638b",
@@ -66,21 +67,18 @@ export function TerminalPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machines.length > 0, wanted]);
 
-  const add = machines.length > 1 ? (
-    <GlassMenu tempo="quick">
-      <GlassMenuTrigger className="!h-10 !px-4 !text-[14px] lg:!h-8 lg:!px-3.5 lg:!text-[13px]"><Plus />New</GlassMenuTrigger>
-      <GlassMenuContent align="end">{machines.map(m => <GlassMenuItem key={m.name} onSelect={() => open(m)}><OsTile os={m.os} size="sm" />{m.name}</GlassMenuItem>)}</GlassMenuContent>
-    </GlassMenu>
-  ) : machines.length ? <Button icon={<Plus />} variant="secondary" onPress={() => open(machines[0])}>New</Button> : undefined;
+  const add = machines.length > 1
+    ? <ActionMenu label="New terminal" icon={<Plus />} actions={machines.map(m => ({ id: m.name, label: m.name, icon: <OsTile os={m.os} size="sm" />, onSelect: () => open(m) }))} />
+    : machines.length ? <Button icon={<Plus />} variant="secondary" aria-label="New terminal" onPress={() => open(machines[0])} /> : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <LargeTitle bleed title="Terminal" actions={add} />
+    <>
+      <PageBar title="Terminal" actions={add} />
       {tabs.length ? (
-        <div role="tablist" aria-label="Open terminals" className="mb-2 flex shrink-0 gap-1.5 overflow-x-auto pb-0.5">
+        <div role="tablist" aria-label="Open terminals" className="tabs">
           {tabs.map(t => (
-            <div key={t.id} className={`flex h-9 shrink-0 items-center gap-2 rounded-full pr-1 pl-2.5 text-[13px] ${t.id === active ? "bg-foreground/[0.12] font-semibold" : "bg-foreground/[0.05] text-muted"}`}>
-              <button type="button" role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className="flex items-center gap-2 outline-none focus-visible:underline"><OsTile os={t.os} size="sm" />{t.machine}</button>
+            <div key={t.id} className="tab" data-on={t.id === active || undefined}>
+              <button type="button" role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)}><OsTile os={t.os} size="sm" /><span>{t.machine}</span></button>
               <button type="button" className="round-icon" aria-label={`Close the terminal on ${t.machine}`} onClick={() => close(t.id)}><X /></button>
             </div>
           ))}
@@ -88,16 +86,17 @@ export function TerminalPage() {
       ) : null}
       {tabs.map(t => <div key={t.id} role="tabpanel" className={t.id === active ? "flex min-h-0 flex-1 flex-col" : "hidden"}><TerminalView target={t.target} machine={t.machine} shown={t.id === active} onNew={() => { close(t.id); const m = machines.find(x => x.name === t.machine); if (m) open(m); }} /></div>)}
       {tabs.length ? null : fleet.loading ? <LoadingPane>Finding your machines…</LoadingPane> : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-          <SquareTerminal className="size-10 text-muted" aria-hidden />
-          <div><h2 className="text-[19px] font-semibold">Open a Terminal</h2><p className="mt-1 text-[14px] text-muted">{machines.length ? "Pick one of your machines." : "Terminals are off on every machine that is on now."}</p></div>
-          <div className="flex max-w-md flex-wrap justify-center gap-2">
+        <div className="pane">
+          <SquareTerminal className="size-10" aria-hidden />
+          <h2>Open a Terminal</h2>
+          <p>{machines.length ? "Pick one of your machines." : "Terminals are off on every machine that is on now."}</p>
+          <div className="mt-2 flex max-w-md flex-wrap justify-center gap-2">
             {machines.map(m => <Button key={m.name} size="md" variant="secondary" icon={<SquareTerminal />} onPress={() => open(m)}>{m.name}</Button>)}
             {machines.length ? null : <Button size="md" onPress={() => navigate("/security")}>Open Security</Button>}
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -224,7 +223,7 @@ function TerminalView({ target, machine, shown, onNew }: { target: string | null
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-[#ffffff] dark:bg-[#1e1e1e]">
+    <div className="full-frame flex flex-col">
       <div className="relative min-h-0 flex-1 p-3">
         <div ref={box} className="h-full w-full" />
         {status.kind === "connecting" ? <div className="absolute inset-0 grid place-items-center bg-background/70"><LoadingPane>Connecting to {machine}…</LoadingPane></div> : null}

@@ -1,18 +1,19 @@
 package sysinfo
 
 import (
+	"os"
 	"testing"
 	"time"
 )
 
 func TestTheSamplerReadsThisMachine(t *testing.T) {
 	s := NewSampler()
-	first := s.Stats()
+	first := s.Stats(false)
 	if first.Specs.Cores == 0 || first.Specs.OS == "" {
 		t.Fatalf("specs: %+v", first.Specs)
 	}
 	time.Sleep(every + 300*time.Millisecond)
-	st := s.Stats()
+	st := s.Stats(false)
 	if len(st.History) == 0 {
 		t.Fatal("no samples after one interval")
 	}
@@ -36,5 +37,25 @@ func TestBusiestRanksByCPUThenMemory(t *testing.T) {
 	got := busiest(now, before, 400, 2)
 	if got[0].Name != "b" || got[0].CPU != 100 || got[1].Name != "a" || got[1].CPU != 25 || got[2].Name != "c" {
 		t.Errorf("ranking: %+v", got)
+	}
+}
+
+func TestPerCoreNeedsTheSameCoresTwice(t *testing.T) {
+	now := []coreTimes{{busy: 30, total: 100}, {busy: 100, total: 100}}
+	if got := perCore(now, []coreTimes{{busy: 10, total: 60}, {}}); len(got) != 2 || got[0] != 50 || got[1] != 100 {
+		t.Errorf("perCore = %v", got)
+	}
+	if perCore(now, nil) != nil {
+		t.Error("cores that appeared have no load yet")
+	}
+}
+
+func TestDescribeKnowsThisProgram(t *testing.T) {
+	d, err := Describe(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Name == "" || d.Parent != os.Getppid() || d.User == "" {
+		t.Errorf("detail: %+v", d)
 	}
 }

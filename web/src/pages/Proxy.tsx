@@ -1,9 +1,10 @@
-import { Button } from "../components/Button";
+import { PageBar } from "../components/PageBar";
+import { ActionMenu } from "../components/Menu";
 import { ProgressLine } from "../components/Progress";
-import { ExternalLink, Server } from "lucide-react";
+import { Check, ExternalLink, Layers, Server } from "lucide-react";
 import { useState } from "react";
-import { useOverview } from "../App";
-import { Group, GroupSkeleton, IconTile, LargeTitle, Row, Segmented } from "../components/ui";
+import { useOverview } from "../lib/overview";
+import { Group, GroupSkeleton, IconTile, Row } from "../components/ui";
 import { api } from "../lib/api";
 import { useQuery, useRemote } from "../lib/hooks";
 
@@ -56,47 +57,28 @@ export function ProxyPage() {
   const problem = overview.error?.message ?? data?.service_problem ?? (remote ? local.error?.message : undefined) ?? own.error?.message;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <LargeTitle
-        bleed
-        title="CLIProxyAPI"
-        center={
-          sources.length > 1 ? (
-            <Segmented label="Which CLIProxyAPI" value={source!.id} onChange={setPicked} options={sources.map((x) => ({ id: x.id, label: x.label }))} />
-          ) : undefined
-        }
-        actions={
-          source ? (
-            <Button size="sm" variant="secondary" onPress={() => window.open(src, "_blank", "noopener")}>
-              <ExternalLink className="size-3.5" /> New Tab
-            </Button>
-          ) : undefined
-        }
-      />
-
-      {source ? (
-        <p className="mb-3 px-1 text-sm text-muted">
-          {source.label} on <strong className="break-all font-medium text-foreground">{source.machine}</strong>
-        </p>
-      ) : null}
+    <>
+      <PageBar title="CLIProxyAPI" actions={source ? <ActionMenu label="More" actions={[
+        ...(sources.length > 1 ? sources.map(x => ({ id: x.id, label: `${x.label} on ${x.machine}`, icon: x.id === source.id ? <Check /> : <Layers />, onSelect: () => setPicked(x.id) })) : []),
+        { id: "tab", label: "Open in a New Tab", icon: <ExternalLink />, onSelect: () => window.open(src, "_blank", "noopener") },
+      ]} /> : undefined} />
 
       {back && source?.id !== "own" ? (
-        <div role="status" className="flex flex-1 flex-col items-center justify-center gap-4 rounded-[18px] bg-surface px-6 text-center">
-          <h2 className="text-[19px] font-semibold">Bringing CLIProxyAPI back</h2>
-          <p className="max-w-md text-[14px] text-muted">{s?.waiting || `It is starting on ${viewed}.`}</p>
+        <div role="status" className="pane">
+          <h2>Bringing CLIProxyAPI back</h2>
+          <p>{s?.waiting || `It is starting on ${viewed}.`}</p>
           <div className="w-56"><ProgressLine label="Bringing CLIProxyAPI back" /></div>
-          <p className="text-[13px] text-muted">This page opens it by itself. There’s nothing you need to do.</p>
         </div>
       ) : !source && loading ? <GroupSkeleton rows={2} /> : !source && problem ? (
-        <Group><Row title="Couldn’t locate CLIProxyAPI" subtitle={problem} /></Group>
+        <Group><Row wrap title="Couldn’t locate CLIProxyAPI" subtitle={problem} /></Group>
       ) : !source ? (
-        <div className="mx-auto w-full max-w-[640px] pt-10">
-          <Group footer="No machine holds the accounts right now, and this machine has no sign-ins of its own. Switch on a provider under Sign-In to give it some.">
+        <div className="mx-auto w-full max-w-[640px]">
+          <Group footer="No machine holds the accounts right now.">
             <Row icon={<IconTile icon={Server} color="gray" />} title={<span className="text-muted">No CLIProxyAPI to show</span>} />
           </Group>
         </div>
       ) : mocked ? (
-        <div className="flex flex-1 items-center justify-center rounded-[18px] bg-surface text-sm text-muted shadow-[0_0_0_0.5px_var(--border)]">
+        <div className="pane">
           CLIProxyAPI on {source.machine} ({source.id === "shared" ? "shared accounts" : "own sign-ins"}) fills this space.
         </div>
       ) : (
@@ -104,9 +86,9 @@ export function ProxyPage() {
           key={src}
           title={`CLIProxyAPI on ${source.machine}`}
           src={src}
-          className="min-h-0 w-full flex-1 rounded-[18px] bg-surface shadow-[0_0_0_0.5px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]"
+          className="full-frame"
         />
       )}
-    </div>
+    </>
   );
 }

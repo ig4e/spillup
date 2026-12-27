@@ -20,7 +20,7 @@ export function OwnLogins() {
   useEffect(() => () => signInRequest.current?.abort(), []);
   const remote = useRemote();
   const data = own.data;
-  if (!data) return own.error ? <Group><Row title="Sign-in status unavailable" subtitle={own.error.message} /></Group> : <GroupSkeleton rows={4} />;
+  if (!data) return own.error ? <Group><Row wrap title="Sign-in status unavailable" subtitle={own.error.message} /></Group> : <GroupSkeleton rows={4} />;
 
   const toggle = async (p: string, on: boolean) => {
     setBusy(p);
@@ -96,14 +96,14 @@ export function OwnLogins() {
       {enabled.length ? (
         <Group
           title="Signed In Separately"
-          footer={data.running ? "These go to this machine's own CLIProxyAPI. Everything else uses the shared accounts." : "This machine's own CLIProxyAPI is starting…"}
+          footer={data.running ? undefined : "Starting…"}
         >
           {enabled.flatMap((p) => providerRows(p, data, true))}
         </Group>
       ) : null}
       <Group
         title={enabled.length ? "Other Providers" : "Providers"}
-        footer="Switch a provider on to stop sharing it: this machine signs in with its own account and never uses, or refreshes, the shared login. Use it when a provider logs other sessions out on refresh."
+        footer="Switch one on to use this machine’s own account for it."
       >
         {others.flatMap((p) => providerRows(p, data, false))}
       </Group>
@@ -118,7 +118,7 @@ export function OwnLogins() {
         key={p.id}
         icon={<BrandTile brand={p.id} icon={look.icon} color={look.color} />}
         title={p.name}
-        subtitle={on ? (mine.length ? `${mine.length} account${mine.length === 1 ? "" : "s"} on this machine` : "Not signed in yet") : "Shared accounts"}
+        subtitle={on ? (mine.length ? `${mine.length} account${mine.length === 1 ? "" : "s"} here` : "Not signed in yet") : "Shared"}
         accessory={<Toggle label={`${p.name} uses this machine's own sign-in`} isSelected={on} isDisabled={busy === p.id} onChange={(v) => toggle(p.id, v)} />}
       />,
     ];
@@ -127,12 +127,12 @@ export function OwnLogins() {
       rows.push(
         <Row
           key={l.name}
-          icon={<span className="size-7" />}
+          icon={<span className="size-[30px]" />}
           title={describeLogin(l.name, l.type).label}
           subtitle={`Refreshed ${relative(l.refreshed)}`}
           accessory={
             remote ? undefined : (
-              <Button size="sm" variant="ghost" className="text-danger" isPending={busy === l.name} onPress={() => signOut(l.name)}>
+              <Button size="sm" variant="plain" className="text-danger" isPending={busy === l.name} onPress={() => signOut(l.name)}>
                 Sign Out
               </Button>
             )
@@ -141,24 +141,24 @@ export function OwnLogins() {
       );
     }
     if (remote) {
-      rows.push(<Row key={`${p.id}-remote`} icon={<span className="size-7" />} title={<span className="text-muted">Sign in on {remote} itself: the sign-in finishes in a browser there.</span>} />);
+      rows.push(<Row key={`${p.id}-remote`} icon={<span className="size-[30px]" />} title={<span className="text-muted">Sign in on {remote} itself</span>} />);
     } else if (p.sign_in) {
       rows.push(
         <Row
           key={`${p.id}-signin`}
           icon={
-            <span className="flex size-7 items-center justify-center text-accent">
+            <span className="flex size-[30px] items-center justify-center text-accent">
               <LogIn className="size-4" />
             </span>
           }
-          title={busy === `signin-${p.id}` ? "Waiting for the browser…" : `Sign In to ${p.name}${mine.length ? " with Another Account" : ""}…`}
+          title={busy === `signin-${p.id}` ? "Waiting for the browser…" : mine.length ? "Add Another Account…" : "Sign In…"}
           tone="accent"
           busy={busy === `signin-${p.id}`}
           onPress={busy ? undefined : () => signIn(p)}
         />,
       );
     } else {
-      rows.push(<Row key={`${p.id}-panel`} icon={<span className="size-7" />} title="Add its login in CLIProxyAPI’s dashboard" tone="accent" to="/proxy" />);
+      rows.push(<Row key={`${p.id}-panel`} icon={<span className="size-[30px]" />} title="Add in CLIProxyAPI" tone="accent" to="/proxy" />);
     }
     return rows;
   }

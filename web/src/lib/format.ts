@@ -59,3 +59,18 @@ export function describeLogin(name: string, type?: string) {
 export function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+const units = ["B", "KB", "MB", "GB", "TB"];
+
+export function bytes(n: number, digits = 1) {
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i === 0 ? 0 : digits)} ${units[i]}`;
+}
+
+export const rate = (n: number) => `${bytes(n)}/s`;
+
+export function duration(seconds: number) {
+  const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}

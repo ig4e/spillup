@@ -1,14 +1,13 @@
-import { ChevronRight, Download, File, FileUp, Folder, FolderOpen } from "lucide-react";
+import { PageBar } from "../components/PageBar";
+import { ChevronRight, Download, File, FileUp, Folder, FolderOpen, Laptop } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { ChoiceMenu } from "../components/Menu";
-import { LoadingRow } from "../components/Progress";
-import { bytes } from "../components/Resources";
 import { UploadList } from "../components/Uploads";
-import { Group, GroupSkeleton, IconTile, LargeTitle, Row } from "../components/ui";
+import { Group, GroupSkeleton, IconTile, Problem, Row } from "../components/ui";
 import { api, ApiError } from "../lib/api";
 import { targetOf, useOnlineMachines } from "../lib/fleet";
-import { relative } from "../lib/format";
+import { bytes, relative } from "../lib/format";
 import { navigate, useParam, useQuery } from "../lib/hooks";
 import { toast } from "../lib/toast";
 import { useUploads } from "../lib/uploads";
@@ -25,8 +24,8 @@ export function FilesPage() {
   useEffect(() => { if (wanted) { setName(wanted); navigate("/files"); } }, [wanted]);
   return (
     <>
-      <LargeTitle title="Files" actions={machine && fleet.machines.length > 1 ? (
-        <ChoiceMenu label="Machine" value={machine.name} onChange={setName} options={fleet.machines.map(m => ({ id: m.name, label: m.name }))} />
+      <PageBar title="Files" actions={machine && fleet.machines.length > 1 ? (
+        <ChoiceMenu icon={<Laptop />} label="Machine" value={machine.name} onChange={setName} options={fleet.machines.map(m => ({ id: m.name, label: m.name }))} />
       ) : undefined} />
       {machine ? <Browser key={machine.name} machine={machine} /> : fleet.loading ? <GroupSkeleton rows={6} /> : <Group><Row title="No machine is on right now" /></Group>}
     </>
@@ -48,8 +47,8 @@ function Browser({ machine }: { machine: Machine }) {
     });
   }, [target, machine.name]);
   useEffect(ask, [ask]);
-  if (refused) return <Group><Row icon={<IconTile icon={Folder} color="gray" />} title={`${machine.name}’s files are closed`} subtitle={refused} accessory={<Button variant="secondary" onPress={ask}>Ask Again</Button>} /></Group>;
-  if (!allowed) return <Group><LoadingRow>Opening {machine.name}…</LoadingRow></Group>;
+  if (refused) return <Problem title={`${machine.name}’s files are closed`} action={<Button variant="secondary" onPress={ask}>Ask Again</Button>}>{refused}</Problem>;
+  if (!allowed) return <><div className="mb-3 h-[38px]" /><GroupSkeleton rows={6} /></>;
   return <Opened machine={machine} target={target} folder={folder} setFolder={setFolder} over={over} setOver={setOver} picker={picker} />;
 }
 
@@ -83,9 +82,9 @@ function Opened({ machine, target, folder, setFolder, over, setOver, picker }: {
         <input ref={picker} type="file" multiple hidden onChange={e => { uploads.add([...(e.target.files ?? [])]); e.target.value = ""; }} />
       </div>
       {uploads.items.length ? <Group title={`Sending to ${machine.name}`}><div className="px-4 py-3"><UploadList uploads={uploads} /></div></Group> : null}
-      {list.error ? <Group><Row title="This folder didn’t open" subtitle={list.error.message} accessory={<Button variant="secondary" onPress={() => setFolder("")}>Go Home</Button>} /></Group>
+      {list.error ? <Problem title="This folder didn’t open" action={<Button variant="secondary" onPress={() => setFolder("")}>Go Home</Button>}>{list.error.message}</Problem>
         : !list.data ? <GroupSkeleton rows={6} />
-        : <Group footer={list.data.more ? `${list.data.more} more aren’t shown.` : "Drop files anywhere here to send them. Hidden files and app data stay on the machine."}>
+        : <Group footer={list.data.more ? `${list.data.more} more aren’t shown.` : undefined}>
           {list.data.entries.length ? list.data.entries.map(e => e.folder
             ? <Row key={e.name} icon={<IconTile icon={e.name === INBOX ? FolderOpen : Folder} color="blue" />} title={e.name} onPress={() => setFolder([folder, e.name].filter(Boolean).join("/"))} accessory={<ChevronRight className="size-4 text-muted/60" />} />
             : <Row key={e.name} icon={<IconTile icon={File} color="gray" />} title={e.name} subtitle={`${bytes(e.size ?? 0)} · ${relative(e.modified)}`} onPress={() => get(e)} accessory={<Download className="size-4 text-accent" aria-label="Download" />} />)

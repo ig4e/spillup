@@ -34,13 +34,13 @@ export function KeysGroup() {
   return (
     <Group
       title="Keys"
-      footer={error ?? "A new machine asks for the API key during setup; a new standby also asks for the dashboard password. Keep both private."}
+      footer={error ?? "A new machine asks for these. Keep them private."}
     >
       <Row icon={<IconTile icon={KeyRound} color="yellow" />} title="API key" accessory={secret(keys?.api_key)} />
       <Row
         icon={<IconTile icon={Lock} color="red" />}
         title="Dashboard password"
-        subtitle={keys && !keys.management_password ? "Kept only on the main machine and standbys" : undefined}
+        subtitle={keys && !keys.management_password ? "On the main machine and standbys" : undefined}
         accessory={keys && !keys.management_password ? undefined : secret(keys?.management_password)}
       />
       {keys ? (

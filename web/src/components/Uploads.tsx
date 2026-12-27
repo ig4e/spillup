@@ -1,7 +1,7 @@
 import { Check, RotateCw, X } from "lucide-react";
 import type { Uploads } from "../lib/uploads";
 import { ProgressLine } from "./Progress";
-import { bytes } from "./Resources";
+import { bytes } from "../lib/format";
 
 export function UploadList({ uploads }: { uploads: Uploads }) {
   return (

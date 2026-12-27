@@ -1,10 +1,10 @@
-import { Modal } from "@heroui/react";
 import { toast } from "../lib/toast";
 import { KeyRound, Laptop, Pencil, Plus, Server, Share2, Trash2 } from "lucide-react";
 import { cloneElement, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { Button } from "./Button";
 import { BrandTile } from "./brand";
 import { ActionMenu } from "./Menu";
+import { Sheet } from "./Sheet";
 import { Group, GroupSkeleton, IconTile, Row, Toggle } from "./ui";
 import { api, localDashboard, setRemote } from "../lib/api";
 import { dashboardClient, dashboardKey } from "../lib/query-cache";
@@ -17,7 +17,7 @@ import {
 const clientNames: Record<MCPTarget, string> = { claude: "Claude Code", codex: "Codex" };
 const sharingLabels: Record<SharingAction, string> = { detach: "Keep local copy", publish: "Publish local copy", follow: "Use shared copy", unpublish: "Withdraw shared definition" };
 const clients: MCPTarget[] = ["claude", "codex"];
-const control = "mt-1 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-base text-foreground focus-visible:outline-accent";
+const control = "field mt-1 w-full min-w-0";
 const problemText = "break-words text-sm text-danger";
 /** What a server is, in a few words: its package or its host, not the whole command. */
 function brief(s: MCPDefinition) {
@@ -39,7 +39,7 @@ export function MCPServers() {
   const remote = useRemote();
   if (!localDashboard || remote) return (
     <Group>
-      <Row title="MCP servers are set up at each computer" subtitle="They hold credentials, so this page works only in the dashboard on the computer itself." />
+      <Row wrap title="Open this page on the computer itself" subtitle="MCP servers hold credentials." />
       {localDashboard && remote ? <Row title="Return to this machine" tone="accent" onPress={() => setRemote(null)} /> : null}
     </Group>
   );
@@ -70,7 +70,7 @@ function LocalServers() {
   if (!q.data) {
     if (q.loading) return <GroupSkeleton rows={3} />;
     return <Group>
-      <Row title="MCP management unavailable" subtitle={q.error?.message} />
+      <Row wrap title="MCP management unavailable" subtitle={q.error?.message} />
       <Row title="Check again" tone="accent" onPress={() => void q.reload()} />
     </Group>;
   }
@@ -80,8 +80,8 @@ function LocalServers() {
     : dialog?.kind === "sharing" ? sharingLabels[dialog.action]
     : dialog?.kind === "key" ? dialog.key : dialog?.kind === "remove" ? "Remove server?" : "Approve configuration";
   return <>
-    <Group footer={q.refreshError ? "Refresh unavailable. Showing the last configuration." : "A shared server reaches your other machines by itself; each one turns it on for its own agents."}>
-      <Row icon={<IconTile icon={Plus} color="blue" />} title="Add server" tone="accent" onPress={() => open({ kind: "edit" })} />
+    <Group footer={q.refreshError ? "Refresh unavailable. Showing the last configuration." : undefined}>
+      <Row icon={<IconTile icon={Plus} color="blue" />} title="Add a Server" tone="accent" onPress={() => open({ kind: "edit" })} />
       {!servers.length ? <Row title="No MCP servers yet" /> : null}
     </Group>
     {!dialog && error ? <p role="alert" className={problemText}>{error}</p> : null}
@@ -92,20 +92,20 @@ function LocalServers() {
       return (
         <Group key={server.name}>
           <Row icon={<IconTile icon={Server} color="indigo" />} title={<span className="font-semibold">{server.name}</span>}
-            subtitle={<span className="break-all">{brief(server)} · {server.removed ? "removed from your library" : server.sharing === "shared" ? "shared with your machines" : "only here"}</span>}
+            subtitle={<span>{brief(server)} · {server.removed ? "removed" : server.sharing === "shared" ? "shared" : "only here"}</span>}
             accessory={<ActionMenu label={`More for ${server.name}`} actions={[
               !server.removed && { id: "edit", label: "Edit", icon: <Pencil />, onSelect: () => open({ kind: "edit", server }) },
               ...sharing.map(action => ({ id: action, label: sharingLabels[action], icon: action === "publish" ? <Share2 /> : <Laptop />, onSelect: () => open({ kind: "sharing", server, action }) })),
               { id: "remove", label: "Remove", icon: <Trash2 />, destructive: true, onSelect: () => open({ kind: "remove", server }) },
             ]} />} />
-          {missing.length ? <Row icon={<IconTile icon={KeyRound} color="orange" />} title={`Needs ${missing.join(" and ")}`} subtitle="It can’t start here without it"
+          {missing.length ? <Row icon={<IconTile icon={KeyRound} color="orange" />} title={`Needs ${missing.join(" and ")}`}
             accessory={<Button onPress={() => open({ kind: "key", server, key: missing[0] })}>Add</Button>} /> : null}
           {clients.map(target => {
             const enabled = server.enabled?.includes(target) ?? false;
             const available = installed.includes(target);
             const changed = enabled && (server.changedTargets?.includes(target) ?? server.changed);
             return <Row key={target} icon={<BrandTile brand={target} icon={Server} />} title={clientNames[target]}
-              subtitle={!available ? "Not installed on this machine" : changed ? "The server changed since you turned it on" : undefined}
+              subtitle={!available ? "Not installed here" : changed ? "Changed since you turned it on" : undefined}
               accessory={<div className="flex items-center justify-end gap-2">
                 {changed && !server.removed ? <Button isDisabled={busy} onPress={() => open({ kind: "approve", server, target })}>Review</Button> : null}
                 <Toggle label={`${server.name} in ${clientNames[target]}`} isSelected={enabled} isDisabled={busy || !available && !enabled || server.removed && !enabled}
@@ -116,11 +116,7 @@ function LocalServers() {
         </Group>
       );
     })}
-    {dialog ? <Modal.Backdrop isOpen onOpenChange={visible => { if (!visible && !busy) open(null); }} variant="blur">
-      <Modal.Container size="sm">
-        <Modal.Dialog>
-          <Modal.Header><Modal.Heading className="[overflow-wrap:anywhere]">{dialogTitle}</Modal.Heading></Modal.Header>
-          <Modal.Body className="min-w-0 overflow-y-auto">
+    {dialog ? <Sheet open busy={busy} onClose={() => open(null)} title={dialogTitle}><div className="grid min-w-0 gap-3 pb-1 text-[14px]">
             {dialog.kind === "edit" ? <DefinitionForm initial={dialog.server} names={servers.map(s => s.name)} busy={busy}
               save={def => change(() => saveServer(def), "Server definition saved.")} /> : null}
             {dialog.kind === "key" ? <CredentialForm server={dialog.server} name={dialog.key} busy={busy} change={change} /> : null}
@@ -133,7 +129,7 @@ function LocalServers() {
             </div> : null}
             {dialog.kind === "approve" ? <div className="space-y-3">
               <p>Enable <strong>{dialog.server.name}</strong> in {clientNames[dialog.target]} on this machine?</p>
-              <pre className="rounded-lg bg-surface-secondary p-3 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{describe(dialog.server)}</pre>
+              <pre className="code">{describe(dialog.server)}</pre>
               {dialog.server.secretKeys?.length ? <p className="break-words text-sm text-muted">Uses credential keys {dialog.server.secretKeys.join(", ")}.</p> : null}
               {dialog.server.secretKeys?.some(key => !dialog.server.availableKeys?.includes(key)) ? <p className="text-sm text-warning">Save the missing credentials on this machine before starting the server.</p> : null}
               <Button isPending={busy} onPress={() => void change(() => configureTarget(dialog.server, dialog.target, true), `Enabled in ${clientNames[dialog.target]}.`)}>Approve and enable</Button>
@@ -149,11 +145,7 @@ function LocalServers() {
               }, `Removed ${dialog.server.name}.`)}>Remove</Button>
             </div> : null}
             {error ? <p role="alert" className={"mt-3 " + problemText}>{error}</p> : null}
-          </Modal.Body>
-          <Modal.Footer><Button variant="tertiary" isDisabled={busy} onPress={() => open(null)}>Close</Button></Modal.Footer>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop> : null}
+          </div></Sheet> : null}
   </>;
 }
 

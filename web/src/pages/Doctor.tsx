@@ -1,28 +1,30 @@
-import { Alert, Spinner } from "@heroui/react";
+import { PageBar } from "../components/PageBar";
 import { Button } from "../components/Button";
-import { CircleAlert, CircleCheck, CircleX } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleX, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Group, GroupSkeleton, LargeTitle, Row } from "../components/ui";
+import { Group, GroupSkeleton, Problem, Row } from "../components/ui";
 import { api } from "../lib/api";
 import { navigate, useAction, usePath, useQuery, useTaskProgress } from "../lib/hooks";
-import { ProgressLine } from "../components/Progress";
+import { ProgressLine, Spinner } from "../components/Progress";
 import { TaskLog } from "../components/TaskProgress";
 import { UpdatesSection } from "./Updates";
 import { SupportSnapshot } from "../components/SupportSnapshot";
 import { doctorAnchor } from "../lib/support-snapshot";
 import type { CheckAction, Level } from "../lib/types";
 
-const mark: Record<Level, React.ReactNode> = {
-  ok: <CircleCheck className="size-[18px] shrink-0 fill-success text-surface" />,
-  warn: <CircleAlert className="size-[18px] shrink-0 fill-warning text-surface" />,
-  fail: <CircleX className="size-[18px] shrink-0 fill-danger text-surface" />,
-};
+const icons = { ok: CircleCheck, warn: CircleAlert, fail: CircleX };
+const fills = { ok: "fill-success", warn: "fill-warning", fail: "fill-danger" };
+
+function Mark({ level, size = 22 }: { level: Level; size?: number }) {
+  const Icon = icons[level];
+  return <span className="grid min-w-[30px] shrink-0 place-items-center"><Icon size={size} className={`${fills[level]} text-surface`} aria-label={level === "ok" ? "Fine" : level === "warn" ? "Look at this" : "Broken"} /></span>;
+}
 
 export function DoctorPage() {
   const updates = usePath() === "/updates";
   return (
     <>
-      <LargeTitle title={updates ? "Updates" : "Doctor"} actions={updates ? undefined : <CheckAgain />} />
+      <PageBar title={updates ? "Updates" : "Doctor"} actions={updates ? undefined : <CheckAgain />} />
       {updates ? <UpdatesSection /> : <Checks />}
     </>
   );
@@ -32,7 +34,7 @@ function CheckAgain() {
   const doctor = useQuery(api.doctor);
   const [rechecking, setRechecking] = useState(false);
   return (
-    <Button variant="secondary" size="sm" isPending={doctor.loading || rechecking} onPress={async () => {
+    <Button variant="secondary" icon={<RefreshCw />} isPending={doctor.loading || rechecking} onPress={async () => {
       setRechecking(true);
       try { await doctor.reload(); } finally { setRechecking(false); }
     }}>Check Again</Button>
@@ -75,45 +77,41 @@ function Checks() {
   return (
     <>
       {doctor.error ? (
-        <Alert status="danger" className="mb-6">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>The checks couldn’t run</Alert.Title>
-            <Alert.Description>{doctor.error.message}</Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <Problem title="The checks couldn’t run">{doctor.error.message}</Problem>
       ) : null}
 
       {!data && doctor.loading ? (
         <>
-          <div className="mb-7 flex flex-col items-center gap-3 rounded-2xl bg-surface py-10">
-            <Spinner />
-            <div className="px-6 text-center text-[15px] text-muted">Checking tools, network, accounts, agents and T3 Code…</div>
-            <div className="w-56"><ProgressLine label="Checking" /></div>
+          <div className="verdict" role="status">
+            <span className="grid size-14 place-items-center text-muted"><Spinner size={34} /></span>
+            <h2>Checking</h2>
+            <p>Tools, network, accounts, agents and T3 Code</p>
           </div>
           <GroupSkeleton rows={4} />
+          <GroupSkeleton rows={3} />
         </>
       ) : data ? (
         <>
-          <div className="mb-7 flex flex-col items-center rounded-2xl bg-surface px-6 py-9 text-center shadow-[0_0_0_0.5px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]">
-            <span className="[&>svg]:size-14">{mark[verdict]}</span>
-            <div className="mt-3 text-[22px] font-semibold tracking-tight">
-              {data.failures ? `${data.failures} Problem${data.failures === 1 ? "" : "s"} Found` : warnings ? "Working, with Notes" : "Everything Looks Good"}
-            </div>
-            <div className="mt-1 text-[14px] text-muted">
-              {doctor.refreshError ? "Showing the last completed check. Try Check Again." : data.failures ? "Each one below has a button that settles it." : warnings ? "Nothing is broken. These are worth a look." : "Nothing needs your attention."}
-            </div>
-            {fixing ? <div className="mt-5 w-64"><ProgressLine label="Fixing" value={fixing.done / fixing.of} /><p role="status" className="mt-2 truncate text-[13px] text-muted">{fixing.done + 1} of {fixing.of}: {fixing.label}</p></div>
-              : byItself.length ? <div className="mt-5"><Button size="lg" isDisabled={!!pending} onPress={fixAll}>{byItself.length === 1 ? "Fix It" : `Fix ${byItself.length} Problems`}</Button></div> : null}
+          <div className="verdict">
+            <Mark level={verdict} size={56} />
+            <h2>
+              {data.failures ? `${data.failures} Problem${data.failures === 1 ? "" : "s"} Found` : warnings ? "Working" : "Everything Looks Good"}
+            </h2>
+            <p>
+              {doctor.refreshError ? "Showing the last completed check. Try Check Again." : data.failures ? "Press a button below to fix it." : warnings ? "Nothing is broken." : "Nothing needs you."}
+            </p>
+            {fixing ? <div className="mt-4 w-64"><ProgressLine label="Fixing" value={fixing.done / fixing.of} /><p role="status" className="mt-2 truncate text-[13px] text-muted">{fixing.done + 1} of {fixing.of}: {fixing.label}</p></div>
+              : byItself.length ? <Button size="md" isDisabled={!!pending} onPress={fixAll}>{byItself.length === 1 ? "Fix It" : `Fix ${byItself.length} Problems`}</Button> : null}
           </div>
           {progress ? <TaskLog progress={progress} connectionError={connectionError} hint="Approve any administrator prompt on this machine." onRetry={() => setProgress(null)} onDone={() => { setProgress(null); void doctor.reload(); }} /> : null}
           {data.sections.map((section) => (
-            <Group key={section.title} id={doctorAnchor(section.title)} className="scroll-mt-16" title={section.title}>
+            <Group key={section.title} id={doctorAnchor(section.title)} className="scroll-mt-20" title={section.title}>
               {section.checks.map((c, i) => (
                 <Row
                   key={i}
-                  icon={mark[c.level]}
-                  title={<span className="whitespace-normal">{c.label}</span>}
+                  icon={<Mark level={c.level} />}
+                  wrap
+                  title={c.label}
                   accessory={c.action ? (
                     <Button variant={c.level === "ok" ? "secondary" : "primary"} isPending={pending === (c.action.kind === "repair" ? "repair" : c.action.target)} isDisabled={!!pending} onPress={() => act(c.action!)}>{c.action.label}</Button>
                   ) : undefined}

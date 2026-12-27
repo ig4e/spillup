@@ -18,6 +18,7 @@ import (
 	"github.com/darkyeg/spinup/internal/library"
 	"github.com/darkyeg/spinup/internal/logins"
 	"github.com/darkyeg/spinup/internal/mcp"
+	"github.com/darkyeg/spinup/internal/power"
 	"github.com/darkyeg/spinup/internal/proxy"
 	"github.com/darkyeg/spinup/internal/skills"
 	"github.com/darkyeg/spinup/internal/t3code"
@@ -281,3 +282,5 @@ func TestDashboardRejectsAnotherMutationWhileBusy(t *testing.T) {
 		t.Fatalf("busy mutation returned %d", w.Code)
 	}
 }
+
+func (*fakeBackend) Power(context.Context, power.Action) error { return nil }

@@ -1,38 +1,39 @@
-import { Alert, Spinner, Tooltip } from "@heroui/react";
-import { CloudOff, Ellipsis, MonitorSmartphone, PanelLeft, Search } from "lucide-react";
-import { Component, createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { CloudOff, Ellipsis, MonitorSmartphone, Search } from "lucide-react";
+import { Component, lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
 import { GlassTabBar } from "@/components/liquid-glass/glass-tab-bar";
 import { AccessRequests, ApprovalDialog } from "./components/Approval";
 import { BrandTile } from "./components/brand";
 import { Button } from "./components/Button";
-import { ProgressLine } from "./components/Progress";
+import { BackAction, PageBar, PlaceContext } from "./components/PageBar";
+import { ProgressLine, Spinner } from "./components/Progress";
+import { Sidebar } from "./components/Sidebar";
 import { Spotlight, spotlight } from "./components/Spotlight";
-import { BackAction, Dot, Group, GroupSkeleton, LargeTitle, PlaceContext, Row, openPage, pageHref } from "./components/ui";
+import { Group, GroupSkeleton, Row } from "./components/ui";
 import { api, ApiError, currentRemote, setRemote, syncRemote } from "./lib/api";
-import { canGoBack, navigate, useBusy, useDesktop, usePath, useQuery, useRemote, type Query } from "./lib/hooks";
-import { findView, loadPage, shownSections, tabHubs, viewShows, type Hub } from "./lib/nav";
+import { canGoBack, navigate, useBusy, useDesktop, usePath, useQuery, useRemote } from "./lib/hooks";
+import { useLook, type Look } from "./lib/look";
+import { findView, shownSections, tabHubs, viewShows } from "./lib/nav";
+import { OverviewContext, useOverview } from "./lib/overview";
 import { startNavigationPreload } from "./lib/preload";
 import { aboutOneMachine } from "./lib/scope";
 import { toaster } from "./lib/toast";
-import type { Overview } from "./lib/types";
-
-const OverviewContext = createContext<Query<Overview> | null>(null);
-
-export function useOverview() {
-  const q = useContext(OverviewContext);
-  if (!q) throw new Error("useOverview outside the app");
-  return q;
-}
 
 const Toaster = lazy(() => import("@/components/liquid-glass/glass-toast").then(m => ({ default: m.GlassToaster })));
 
 const Messages = () => useSyncExternalStore(toaster.subscribe, toaster.wanted) ? <Suspense><Toaster gather={false} /></Suspense> : null;
 
 const MORE = "/more";
+/** Real glass on the tab bar, where a page always moves under it: how much it covers and blurs. */
+const tabGlass: Record<Look["glass"], { surface: "liquid" | "frosted"; tint?: number; blur?: number }> = {
+  clear: { surface: "liquid", tint: 0.12, blur: 1 }, regular: { surface: "liquid", tint: 0.45, blur: 4 }, frosted: { surface: "frosted" },
+};
+const surfaces: Record<Look["glass"], "liquid" | "hybrid" | "frosted"> = { clear: "liquid", regular: "hybrid", frosted: "frosted" };
 
 export default function App() {
   const remote = useRemote();
   const path = usePath();
+  const look = useLook();
   const inventory = useQuery(api.localManagedMachines, 15_000);
   const wanted = remote && aboutOneMachine(path) ? remote : null;
   const peer = wanted ? inventory.data?.machines.find(m => m.name.toLowerCase() === wanted.toLowerCase()) : undefined;
@@ -51,14 +52,14 @@ export default function App() {
     return <Gate machine={wanted} source="inventory" error={error} checking={inventory.loading || !!peer} retry={inventory.reload} />;
   }
   return (
-    <>
+    <GlassSurfaceProvider surface={surfaces[look.glass]}>
       <Fleet key={wanted ?? ""} remote={wanted} path={path} />
       <BusyBar />
       <Spotlight />
       <ApprovalDialog />
       <AccessRequests />
       <Messages />
-    </>
+    </GlassSurfaceProvider>
   );
 }
 
@@ -90,21 +91,23 @@ function Gate({ machine, source, error, checking, retry }: {
     return () => clearInterval(timer);
   }, [retry, refusal?.waiting, status]);
   return (
-    <main className="dashboard-shell grid min-h-dvh place-items-center px-4 py-12">
-      <section className="w-full max-w-sm rounded-[26px] bg-surface p-6 text-center" role="status">
-        {status !== 401 && (!refusal || refusal.waiting) ? <Spinner className="mx-auto" /> : <MonitorSmartphone aria-hidden className="mx-auto size-7 text-muted" />}
-        <h1 className="mt-4 text-[19px] font-semibold">{title}</h1>
-        <p className="mt-1.5 break-words text-[14px] text-muted">{detail}</p>
-        {machine ? <div className="mt-5"><Button size="md" variant="secondary" onPress={() => setRemote(null)}>Show This Machine</Button></div> : null}
+    <main className="grid min-h-dvh place-items-center px-4 py-12">
+      <section className="pane" role="status">
+        {status !== 401 && (!refusal || refusal.waiting) ? <Spinner size={28} /> : <MonitorSmartphone aria-hidden className="size-8" />}
+        <h2 className="mt-1">{title}</h2>
+        <p className="min-h-[3lh] break-words">{detail}</p>
+        {machine ? <Button size="md" variant="secondary" onPress={() => setRemote(null)}>Show This Machine</Button> : null}
       </section>
     </main>
   );
 }
 
-function useCollapsed(): [boolean, () => void] {
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("sidebar") === "collapsed"; } catch { return false; } });
-  useEffect(() => { try { localStorage.setItem("sidebar", collapsed ? "collapsed" : "open"); } catch { /* Kept for this tab. */ } }, [collapsed]);
-  return [collapsed, () => setCollapsed(c => !c)];
+const WIDE = "240px", NARROW = "64px";
+
+function useNarrowSidebar(): [boolean, () => void] {
+  const [narrow, setNarrow] = useState(() => { try { return localStorage.getItem("sidebar") === "collapsed"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("sidebar", narrow ? "collapsed" : "open"); } catch { /* Kept for this tab. */ } }, [narrow]);
+  return [narrow, useMemo(() => () => setNarrow(n => !n), [])];
 }
 
 /** Everything shown for one machine: remounted when the dashboard switches machines, so nothing stale stays. */
@@ -113,34 +116,37 @@ function Fleet({ remote, path }: { remote: string | null; path: string }) {
   const canPreload = !!overview.data?.installed && !overview.error && !overview.refreshError;
   useEffect(() => { if (canPreload) return startNavigationPreload(); }, [canPreload, remote]);
   const desktop = useDesktop();
-  const [collapsed, toggle] = useCollapsed();
-  const found = findView(path);
-  const { hub, view } = path !== MORE && viewShows(found.view, overview.data) ? found : findView("/");
+  const [narrow, toggle] = useNarrowSidebar();
   const more = path === MORE;
+  const { installed } = overview.data ?? {};
+  const hubOnly = overview.data?.service?.hub_only;
+  const { hub, view, place } = useMemo(() => {
+    const found = findView(path);
+    const { hub, view } = path !== MORE && viewShows(found.view, overview.data) ? found : findView("/");
+    const views = hub.views.filter(v => viewShows(v, overview.data)).map(({ path, label }) => ({ path, label }));
+    return { hub, view, place: path === MORE ? null : { path: view.path, oneMachine: aboutOneMachine(view.path), views } };
+    // Only these two decide which pages there are; the rest of the overview changes every few seconds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, installed, hubOnly]);
+  // Chosen once per page: its stand-in and the page itself are two components, and changing over would start it anew.
+  const Page = useMemo(() => view.page(), [view]);
   const refusal = overview.error instanceof ApiError ? overview.error.refusal : undefined;
-  const place = useMemo(() => more ? null : {
-    path: view.path, oneMachine: aboutOneMachine(view.path),
-    views: hub.views.filter(v => viewShows(v, overview.data)).map(({ path, label }) => ({ path, label })),
-  }, [more, hub, view, overview.data?.installed, overview.data?.service?.hub_only]);
+  const root = more || !!hub.tab && hub.views.some(v => v.path === view.path);
+  const back = useMemo(() => root ? null : () => (canGoBack() ? window.history.back() : navigate(MORE)), [root]);
   if ((remote && !overview.data) || refusal) return <Gate machine={remote} source="machine" error={overview.error} checking={overview.loading} retry={overview.reload} />;
 
-  const back = more || (hub.tab && hub.views[0].path === view.path) ? null : () => (canGoBack() ? window.history.back() : navigate(hub.tab ? hub.views[0].path : MORE));
-  const Page = view.page;
-  const body = more ? <MorePage /> : <Suspense fallback={<PageSkeleton title={view.label} bleed={view.bleed} />}><Page /></Suspense>;
   return (
     <OverviewContext.Provider value={overview}>
       <BackAction.Provider value={back}>
         <PlaceContext.Provider value={place}>
-          <div className="dashboard-shell flex min-h-dvh">
-            {desktop ? <Sidebar hub={hub.id} collapsed={collapsed} onToggle={toggle} /> : null}
-            <main className="@container/main min-w-0 flex-1">
-              <PageBoundary key={more ? MORE : view.path}>
-                {view.bleed && !more ? (
-                  <div className="page-frame page-frame--bleed flex h-dvh flex-col lg:p-5">{body}</div>
-                ) : (
-                  <div className="page-frame mx-auto w-full max-w-[820px] lg:px-10 lg:pb-12">{body}</div>
-                )}
-              </PageBoundary>
+          <div className="shell" style={{ "--sidebar": narrow ? NARROW : WIDE } as CSSProperties}>
+            {desktop ? <Sidebar hub={hub.id} narrow={narrow} onToggle={toggle} /> : null}
+            <main>
+              <div className={`page ${!more && view.size ? `page--${view.size}` : ""}`}>
+                <PageBoundary key={more ? MORE : view.path}>
+                  {more ? <MorePage /> : <Suspense fallback={<><PageBar title={view.label} /><GroupSkeleton rows={4} /></>}><Page /></Suspense>}
+                </PageBoundary>
+              </div>
             </main>
           </div>
           <ConnectionNotice remote={remote} />
@@ -151,8 +157,6 @@ function Fleet({ remote, path }: { remote: string | null; path: string }) {
   );
 }
 
-const PageSkeleton = ({ title, bleed }: { title: string; bleed?: boolean }) => <><LargeTitle title={title} bleed={bleed} /><GroupSkeleton rows={4} /></>;
-
 /** A page that fails, or whose code an update replaced, never takes the whole dashboard with it. */
 class PageBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
   state: { error?: Error } = {};
@@ -160,12 +164,10 @@ class PageBoundary extends Component<{ children: ReactNode }, { error?: Error }>
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="grid min-h-[60dvh] place-items-center p-6 text-center">
-        <div>
-          <h1 className="text-[19px] font-semibold">This page didn’t open</h1>
-          <p className="mx-auto mt-1.5 max-w-sm break-words text-[14px] text-muted">spillup may have just updated. Reloading usually fixes it.</p>
-          <div className="mt-5"><Button size="md" onPress={() => window.location.reload()}>Reload</Button></div>
-        </div>
+      <div className="pane min-h-[70dvh]">
+        <h2>This page didn’t open</h2>
+        <p>spillup may have just updated. Reloading usually fixes it.</p>
+        <Button size="md" onPress={() => window.location.reload()}>Reload</Button>
       </div>
     );
   }
@@ -179,105 +181,27 @@ function ConnectionNotice({ remote }: { remote: string | null }) {
   const { error, refreshError } = useOverview();
   if (!error && !refreshError) return null;
   const status = error instanceof ApiError ? error.status : undefined;
-  if (!error || status !== 401 && status !== 403) {
-    return (
-      <div role="status" className="connection-status">
-        {error ? <CloudOff className="size-4 shrink-0" aria-hidden="true" /> : <Spinner size="sm" color="current" />}
-        <span>{error ? `${remote ?? "spillup"} isn’t answering · Retrying` : "Reconnecting · Showing saved data"}</span>
-      </div>
-    );
-  }
-  return (
-    <Alert status="warning" className="connection-alert">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title>{status === 401 ? "Sign in again" : "Dashboard access denied"}</Alert.Title>
-        <Alert.Description>{status === 401 ? "This window’s sign-in is out of date. Open spillup from its icon, or run spinup ui." : error.message}</Alert.Description>
-      </Alert.Content>
-    </Alert>
-  );
-}
-
-function SidebarLink({ hub, active, collapsed }: { hub: Hub; active: boolean; collapsed?: boolean }) {
-  const path = hub.views[0].path;
-  const link = (
-    <a
-      href={pageHref(path)}
-      onClick={event => openPage(event, path)}
-      onPointerEnter={() => loadPage(path)}
-      aria-current={active ? "page" : undefined}
-      aria-label={collapsed ? hub.label : undefined}
-      className={`flex items-center gap-2.5 rounded-[10px] py-[6px] text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${collapsed ? "justify-center px-1" : "px-2"} ${active ? "bg-foreground/[0.1] font-semibold" : "hover:bg-foreground/[0.05]"}`}
-    >
-      <BrandTile brand={hub.brand} icon={hub.icon} color={hub.color} size="sm" />
-      {collapsed ? null : <span className="truncate">{hub.label}</span>}
-    </a>
-  );
-  if (!collapsed) return link;
-  return (
-    <Tooltip delay={200}>
-      <Tooltip.Trigger className="block">{link}</Tooltip.Trigger>
-      <Tooltip.Content placement="right">{hub.label}</Tooltip.Content>
-    </Tooltip>
-  );
-}
-
-function Sidebar({ hub, collapsed, onToggle }: { hub: string; collapsed: boolean; onToggle: () => void }) {
-  const { data } = useOverview();
-  const icon = "rounded-full p-1.5 text-muted outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/60";
-  return (
-    <aside className={`glass-sidebar sticky top-2 z-20 m-2 flex h-[calc(100dvh-16px)] shrink-0 flex-col rounded-[22px] py-3 transition-[width] duration-200 ${collapsed ? "w-[60px] px-2" : "w-[224px] px-2.5"}`}>
-      <div className={`mb-3 flex items-center gap-1.5 ${collapsed ? "flex-col" : ""}`}>
-        {collapsed ? <button type="button" onClick={spotlight.open} aria-label="Search" className={icon}><Search className="size-4" /></button> : (
-          <button type="button" onClick={spotlight.open} className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-foreground/[0.06] px-3 text-[13px] text-muted outline-none hover:bg-foreground/[0.09] focus-visible:ring-2 focus-visible:ring-accent/50">
-            <Search className="size-3.5 shrink-0" /> Search <kbd className="ml-auto font-sans text-[11px] opacity-70">{/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
-          </button>
-        )}
-        <button type="button" onClick={onToggle} aria-label={collapsed ? "Show the sidebar" : "Hide the sidebar"} className={icon}><PanelLeft className="size-4" /></button>
-      </div>
-      <nav aria-label="Pages" className="flex flex-1 flex-col overflow-y-auto">
-        {shownSections(data).map((section, i) => (
-          <div key={section.title} className="mb-3">
-            {collapsed ? (i > 0 ? <div className="mx-2 my-2 h-px bg-separator" /> : null) : <div className="px-2 pb-1 text-[11px] font-semibold text-muted">{section.title}</div>}
-            <div className="flex flex-col gap-0.5">{section.hubs.map(h => <SidebarLink key={h.id} hub={h} active={hub === h.id} collapsed={collapsed} />)}</div>
-          </div>
-        ))}
-      </nav>
-      {collapsed ? null : <HolderStatus />}
-    </aside>
-  );
-}
-
-function HolderStatus() {
-  const { data } = useOverview();
-  if (!data) return null;
-  const s = data.service;
-  const back = s?.recovering || s?.starting;
-  const leader = s?.leading ? data?.name : s?.leader || s?.leader_addr?.split(":")[0];
-  return (
-    <a href={pageHref("/accounts")} onClick={e => openPage(e, "/accounts")} className="mt-2 flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-xs text-muted outline-none hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-accent/60">
-      {back ? <Spinner size="sm" color="current" /> : <Dot tone={leader ? "success" : "warning"} />}
-      <span className="truncate">{back ? "Bringing the accounts back" : leader ? `Accounts on ${leader}` : data?.installed === false ? "Not set up" : "No holder yet"}</span>
-    </a>
-  );
+  const text = !error ? "Reconnecting · Showing saved data"
+    : status === 401 ? "Sign in again: open spillup from its icon"
+    : status === 403 ? error.message
+    : `${remote ?? "spillup"} isn’t answering · Retrying`;
+  return <div role="status" className="status-pill">{error ? <CloudOff className="size-4 shrink-0" aria-hidden /> : <Spinner size={16} />}<span>{text}</span></div>;
 }
 
 /** Every page not in the tab bar, as iOS Settings lists them. */
 function MorePage() {
   const { data } = useOverview();
-  return (
-    <>
-      <LargeTitle title="More" actions={<Button size="md" variant="secondary" isIconOnly aria-label="Search" onPress={spotlight.open} icon={<Search />} />} />
-      {shownSections(data).map(section => {
-        const rest = section.hubs.filter(h => !h.tab);
-        return rest.length ? (
-          <Group key={section.title} title={section.title}>
-            {rest.map(h => <Row key={h.id} icon={<BrandTile brand={h.brand} icon={h.icon} color={h.color} />} title={h.label} to={h.views[0].path} />)}
-          </Group>
-        ) : null;
-      })}
-    </>
-  );
+  return <>
+    <PageBar title="More" actions={<Button variant="secondary" aria-label="Search" onPress={spotlight.open} icon={<Search />} />} />
+    {shownSections(data).map(section => {
+      const rest = section.hubs.filter(h => !h.tab);
+      return rest.length ? (
+        <Group key={section.title} title={section.title}>
+          {rest.map(h => <Row key={h.id} icon={<BrandTile brand={h.brand} icon={h.icon} color={h.color} />} title={h.label} to={h.views[0].path} />)}
+        </Group>
+      ) : null;
+    })}
+  </>;
 }
 
 const tabItems = [
@@ -285,12 +209,12 @@ const tabItems = [
   { value: MORE, label: "More", icon: <Ellipsis strokeWidth={1.9} /> },
 ];
 
-/** iOS 26's tab bar: press a tab, or drag the lens along the bar. */
+/** iOS's tab bar: press a tab, or drag the lens along the bar. */
 function TabBar({ active }: { active: string }) {
+  const { glass } = useLook();
   return (
-    <div className="mobile-dock pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center">
-      <GlassTabBar aria-label="Pages" items={tabItems} value={active} className="pointer-events-auto w-full max-w-[440px]"
-        onValueChange={id => navigate(id === MORE ? MORE : tabHubs.find(h => h.id === id)!.views[0].path)} />
+    <div className="dock">
+      <GlassTabBar key={glass} {...tabGlass[glass]} aria-label="Pages" items={tabItems} value={active} onValueChange={id => navigate(id === MORE ? MORE : tabHubs.find(h => h.id === id)!.views[0].path)} />
     </div>
   );
 }

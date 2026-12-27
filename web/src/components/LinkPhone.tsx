@@ -9,9 +9,8 @@ import type { Machine } from "../lib/types";
 import { Button } from "./Button";
 import { OsTile } from "./brand";
 import { ChoiceMenu } from "./Menu";
-import { ProgressLine } from "./Progress";
+import { ProgressLine, Spinner } from "./Progress";
 import { QR } from "./QR";
-import { Spinner } from "@heroui/react";
 
 export interface Linkable { machine: Machine; address: string }
 
@@ -117,7 +116,7 @@ function Flow({ machines, onLinked, onDone }: { machines: Linkable[]; onLinked: 
       </div>
     </div>
     <div className="grid min-h-[262px] place-items-center" aria-live="polite">
-      {!stage || stage.kind === "making" ? <span className="flex items-center gap-2 text-[14px] opacity-70"><Spinner size="sm" color="current" /> Getting a code from {current.machine.name}…</span>
+      {!stage || stage.kind === "making" ? <span className="flex items-center gap-2 text-[14px] opacity-70"><Spinner size={16} /> Getting a code from {current.machine.name}…</span>
         : stage.kind === "problem" ? <div className="flex flex-col items-center gap-3 text-center text-[14px]"><p className="break-words">{stage.why}</p><Button icon={<RotateCw />} variant="secondary" onPress={() => make(current, minutes)}>Try Again</Button></div>
         : stage.kind === "linked" ? <span className="grid size-14 place-items-center rounded-full bg-success text-white"><Check className="size-7" strokeWidth={2.6} /></span>
         : <Ready stage={stage} phone={phone} onRenew={() => void make(current, minutes)} />}

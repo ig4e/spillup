@@ -84,6 +84,8 @@ func read() reading {
 		}
 		windows.FreeMibTable(unsafe.Pointer(table))
 	}
+	r.cores = coreReadings()
+	r.fetched, r.written = diskBytes()
 	r.procs = processes()
 	return r
 }
@@ -91,19 +93,13 @@ func read() reading {
 // processes reads every program it may open: its CPU time, in the 100ns units GetSystemTimes counts in,
 // and its working set.
 func processes() map[int]procTimes {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil
-	}
-	defer windows.CloseHandle(snap)
 	out := map[int]procTimes{}
-	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
-	for err := windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+	eachProcess(func(entry *windows.ProcessEntry32) {
 		pid := entry.ProcessID
 		if pid == 0 {
-			continue
+			return
 		}
-		p := procTimes{name: windows.UTF16ToString(entry.ExeFile[:])}
+		p := procTimes{name: windows.UTF16ToString(entry.ExeFile[:]), threads: int(entry.Threads)}
 		if h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid); err == nil {
 			var created, exited, kernel, user windows.Filetime
 			if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) == nil {
@@ -116,6 +112,18 @@ func processes() map[int]procTimes {
 			windows.CloseHandle(h)
 		}
 		out[int(pid)] = p
-	}
+	})
 	return out
+}
+
+func eachProcess(do func(*windows.ProcessEntry32)) {
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(snap)
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err := windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
+		do(&entry)
+	}
 }

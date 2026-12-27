@@ -17,19 +17,19 @@ export function LinkTree({ rows }: { rows: OnMachine<T3Links>[] }) {
   const at = new Map(nodes.map(n => [n.id, n]));
   return (
     <figure className="link-tree" aria-label="How your devices and machines are linked">
-      <div className="relative mx-auto" style={{ width: "100%", maxWidth: WIDTH, aspectRatio: `${WIDTH} / ${height}` }}>
-        <svg viewBox={`0 0 ${WIDTH} ${height}`} className="absolute inset-0 h-full w-full" aria-hidden>
+      <div className="relative mx-auto" style={{ maxWidth: WIDTH, height }}>
+        <svg viewBox={`0 0 ${WIDTH} ${height}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
           {edges.map(e => {
             const a = at.get(e.from), b = at.get(e.to);
             if (!a || !b) return null;
             const between = a.kind === "machine";
             // Links between machines bow out to the right, so they never cross the devices' own.
             const d = between ? `M${a.x + 30} ${a.y} C${WIDTH - 6} ${a.y} ${WIDTH - 6} ${b.y} ${b.x + 30} ${b.y}` : `M${a.x + 30} ${a.y} C${(a.x + b.x) / 2} ${a.y} ${(a.x + b.x) / 2} ${b.y} ${b.x - 30} ${b.y}`;
-            return <path key={`${e.from}>${e.to}`} d={d} fill="none" stroke={tones[e.tone]} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={e.tone === "danger" ? "2 7" : undefined} opacity="0.85"><title>{e.title}</title></path>;
+            return <path key={`${e.from}>${e.to}`} d={d} fill="none" stroke={tones[e.tone]} strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeDasharray={e.tone === "danger" ? "2 7" : undefined} opacity="0.85"><title>{e.title}</title></path>;
           })}
         </svg>
         {nodes.map(n => (
-          <div key={n.id} className="link-node" style={{ left: `${n.x / WIDTH * 100}%`, top: `${n.y / height * 100}%` }}>
+          <div key={n.id} className="link-node" style={{ left: `${n.x / WIDTH * 100}%`, top: n.y }}>
             <OsTile os={n.os} size="lg" />
             <span>{n.name}</span>
           </div>

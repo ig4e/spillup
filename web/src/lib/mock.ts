@@ -165,8 +165,12 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       changes: [{ action: "Update", target: "~/.codex/AGENTS.md", detail: "Install the managed agent configuration" }],
       deferred: "Setup checks live credentials, skills, native packages, remote desktop, T3 peer links and boot services when it runs." };
   }
+  if (method === "GET" && path.startsWith("processes/detail")) {
+    await wait(250);
+    return { pid: Number(path.split("pid=")[1]), name: "t3code", user: "alex", threads: 31, parent: 1, parent_name: "systemd", started: ago(5400), path: "/opt/t3code/t3code", command: "/opt/t3code/t3code --type=renderer --lang=en-US" };
+  }
   if (method === "GET" && path.startsWith("own/signin?")) return { status: "ok" };
-  if (method === "GET" && fullPath.endsWith("stats")) return mockStats(viewing ?? "laptop");
+  if (method === "GET" && /(^|\/)stats(\?|$)/.test(fullPath)) return mockStats(viewing ?? "laptop");
   if (method === "GET" && path.startsWith("files?")) {
     const at = new URLSearchParams(path.slice(6)).get("path") ?? "";
     return { path: at, entries: at === "Downloads" ? [{ name: "Screenshots", folder: true, modified: ago(9000) }, { name: "release-notes.pdf", size: 482_113, modified: ago(700) }, { name: "sunset.jpg", size: 3_910_224, modified: ago(86400) }, { name: "spillup.zip", size: 48_220_113, modified: ago(86400 * 3) }]
@@ -332,6 +336,9 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       return { message: "Updating. spillup restarts in a minute; this page reconnects by itself." };
     case "restart":
       return { message: "Restarting spillup. This page reconnects in a few seconds." };
+    case "power":
+      await wait(600);
+      return { message: "Going to sleep." };
     case "processes/end":
       return { message: body.force ? "Ended it." : "Asked it to quit." };
     case "ssh/enable":
@@ -430,6 +437,10 @@ function mockStats(name: string) {
       cpu: Math.max(2, seed.cpu + wave * 12 + Math.random() * 6),
       mem_used: seed.mem * gb * (0.48 + wave * 0.03),
       disk_used: 610 * gb,
+      swap_used: 1.2 * gb,
+      temp: 48 + wave * 6,
+      read_rate: 2.1e6 * (1.2 + wave),
+      write_rate: 8e5 * (1.2 + wave),
       load1: seed.cores * (seed.cpu / 100) * (1 + wave * 0.2),
       rx_rate: 1.2e6 * (1.5 + wave) + Math.random() * 3e5,
       tx_rate: 3.4e5 * (1.4 + wave) + Math.random() * 1e5,
@@ -442,16 +453,21 @@ function mockStats(name: string) {
   const names = seed.os === "windows"
     ? ["t3code.exe", "spinup.exe", "cli-proxy-api.exe", "chrome.exe", "Code.exe", "node.exe", "tailscaled.exe", "explorer.exe", "dwm.exe", "claude.exe"]
     : ["t3code", "spinup", "cli-proxy-api", "chromium", "node", "claude", "codex", "tailscaled", "Hyprland", "go"];
+  names.push(...Array.from({ length: 40 }, (_, i) => names[i % names.length]));
   const processes = names.map((n, i) => ({
     pid: 1200 + i * 37,
     name: n,
     cpu: Math.max(0, (seed.cpu / (i + 1.4)) * (1 + Math.sin(now / 3000 + i) * 0.4)),
-    mem: (900 / (i + 1)) * mb + i * 40 * mb,
+    mem: (900 / (i + 1)) * mb + (i % 9) * 40 * mb,
+    threads: 4 + (i * 7) % 60,
   }));
   return {
     processes,
     process_count: 312,
-    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb },
+    cores: Array.from({ length: seed.cores }, (_, i) => Math.max(1, Math.min(100, seed.cpu * (1 + Math.sin(now / 2500 + i * 1.7))))),
+    battery: name === "laptop" ? { percent: 82, charging: true } : undefined,
+    volumes: seed.os === "windows" ? [{ name: "C:", used: 610 * gb, total: 1000 * gb }, { name: "D:", used: 1300 * gb, total: 2000 * gb }] : [{ name: "/", used: 610 * gb, total: 1000 * gb }],
+    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb, swap_total: 8 * gb },
     now: history[history.length - 1],
     history,
   };

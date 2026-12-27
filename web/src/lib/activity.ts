@@ -17,12 +17,13 @@ const areas: Record<string, Area> = {
   setup: { name: "Setup" },
   term: { name: "Terminal", doctor: "network" },
   processes: { name: "Processes" },
+  power: { name: "Power" },
 };
 const dashboard: Area = { name: "Dashboard" };
 const jobNames: Record<string, string> = { setup: "Machine setup", update: "System update", remote: "Remote desktop setup", ssh: "SSH setup" };
 const labels: Record<string, string> = {
   "accounts/handoff": "Move accounts", "accounts/mode": "Change account storage", "accounts/takeover": "Take over accounts",
-  "accounts/restart": "Restart proxy", "machines/main": "Change hub", "processes/end": "End process",
+  "accounts/restart": "Restart proxy", "machines/main": "Change hub", "processes/end": "End process", power: "Sleep, restart or shut down",
   "settings/access": "Change dashboard access", "t3/link": "Link T3 environment", "t3/pair": "Create T3 pairing",
   "t3/sync": "Sync T3 machines", "update/system": "System update", "remote/setup": "Remote desktop setup",
   "ssh/enable": "Change SSH access", setup: "Machine setup", term: "Open terminal",

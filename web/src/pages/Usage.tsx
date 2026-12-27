@@ -1,47 +1,66 @@
+import { CalendarDays } from "lucide-react";
 import { useState } from "react";
-import { Board, BoardActions, WidgetTitle, useBoard, type Widget } from "../components/Board";
-import { ProgressLine } from "../components/Progress";
+import { Board, BoardActions, WidgetHead, useBoard, type Widget } from "../components/Board";
+import { ChoiceMenu } from "../components/Menu";
+import { PageBar } from "../components/PageBar";
+import { LoadingPane, ProgressLine } from "../components/Progress";
 import { DailyChart, Ranking, seriesColor } from "../components/UsageCharts";
-import { Group, GroupSkeleton, LargeTitle, Row, Segmented } from "../components/ui";
+import { Group, Row } from "../components/ui";
+import type { Placed, Size } from "../lib/board";
 import { compact, money } from "../lib/usage";
 import { useUsage } from "../lib/useUsage";
 
-const ranges = [{ id: "7", label: "Week" }, { id: "30", label: "Month" }, { id: "90", label: "3 Months" }] as const;
+const ranges = [{ id: "7", label: "Last 7 Days" }, { id: "30", label: "Last 30 Days" }, { id: "90", label: "Last 90 Days" }] as const;
+type Range = (typeof ranges)[number]["id"];
+
+const original: Placed[] = [
+  { id: "tokens", size: "s" }, { id: "cost", size: "s" }, { id: "requests", size: "s" }, { id: "cached", size: "s" },
+  { id: "days", size: "l" }, { id: "tools", size: "l" }, { id: "models", size: "m" }, { id: "servers", size: "m" },
+];
 
 /** What your agents used, from T3 Code on every machine. */
 export function UsagePage() {
-  const [range, setRange] = useState<(typeof ranges)[number]["id"]>("7");
+  const [range, setRange] = useState<Range>("7");
   const u = useUsage(Number(range));
   const { use } = u;
-  const figure = (id: string, title: string, value: string, detail?: string): Widget => ({
-    id, title, sizes: ["s", "m"], render: () => <><WidgetTitle>{title}</WidgetTitle><div className="widget-figure">{value}</div>{detail ? <p className="mt-1 text-[12px] text-muted">{detail}</p> : null}</>,
+  const figure = (id: string, title: string, value: string, detail: string): Widget => ({
+    id, title, sizes: ["s"], render: () => <><WidgetHead>{title}</WidgetHead><div className="widget-foot"><b className="figure">{value}</b><small>{detail}</small></div></>,
   });
+  const rows = (size: Size) => size === "l" ? 10 : 4;
   const board = useBoard("usage", [
-    figure("tokens", "Tokens", compact(use.tokens), `${compact(use.output)} written by models`),
-    figure("cost", "At API Prices", money(use.cost), "Not what your plan charges"),
-    figure("requests", "Requests", compact(use.requests)),
-    figure("cached", "From Cache", use.tokens ? `${Math.round(use.cached / Math.max(1, use.cached + use.input) * 100)}%` : "—", "of what models read"),
-    { id: "days", title: "Tokens by Day", sizes: ["l", "m"], render: () => <><WidgetTitle>Tokens by Day</WidgetTitle><DailyChart use={use} /></> },
-    { id: "models", title: "Models", sizes: ["m", "l"], render: () => <><WidgetTitle detail="tokens">Models</WidgetTitle><Ranking rows={use.models} limit={6} unit="tokens" colorOf={seriesColor} /></> },
-    { id: "tools", title: "Tools", sizes: ["m", "l"], render: () => <><WidgetTitle detail="times used">Tools</WidgetTitle><Ranking rows={u.tools} limit={8} unit="times" /></> },
-    { id: "servers", title: "MCP Servers", sizes: ["m", "l"], render: () => <><WidgetTitle detail="times used">MCP Servers</WidgetTitle><Ranking rows={u.servers} limit={8} unit="times" /></> },
-  ], [{ id: "tokens", size: "s" }, { id: "cost", size: "s" }, { id: "requests", size: "s" }, { id: "cached", size: "s" }, { id: "days", size: "l" }, { id: "models", size: "m" }, { id: "servers", size: "m" }, { id: "tools", size: "l" }]);
+    figure("tokens", "Tokens", compact(use.tokens), `${compact(use.output)} written`),
+    figure("cost", "At API Prices", money(use.cost), "Not what you pay"),
+    figure("requests", "Requests", compact(use.requests), "To every model"),
+    figure("cached", "From Cache", use.tokens ? `${Math.round(use.cached / Math.max(1, use.cached + use.input) * 100)}%` : "—", "Of what models read"),
+    { id: "days", title: "Tokens by Day", sizes: ["l", "m"], render: size => <><WidgetHead>Tokens by Day</WidgetHead><DailyChart use={use} legend={size === "l"} /></> },
+    { id: "models", title: "Models", sizes: ["m", "l"], render: size => <><WidgetHead detail="Tokens">Models</WidgetHead><Ranking rows={use.models} limit={rows(size)} unit="tokens" colorOf={seriesColor} /></> },
+    { id: "tools", title: "Tools", sizes: ["l", "m"], render: size => <><WidgetHead detail="Times used">Tools</WidgetHead><Ranking rows={u.tools} limit={rows(size)} unit="times" /></> },
+    { id: "servers", title: "MCP Servers", sizes: ["m", "l"], render: size => <><WidgetHead detail="Times used">MCP Servers</WidgetHead><Ranking rows={u.servers} limit={rows(size)} unit="times" /></> },
+  ], original);
 
+  return <>
+    <PageBar title="AI Usage" actions={<>{board.editing ? null : <ChoiceMenu label="Time" icon={<CalendarDays />} value={range} options={ranges} onChange={setRange} />}<BoardActions board={board} /></>} />
+    {u.loading ? <LoadingPane>Asking T3 Code on every machine…</LoadingPane> : <>
+      <Board board={board} />
+      {u.reading.length ? <Group footer="spillup counts tools for the first time. This happens once."><div className="grid gap-2.5 px-4 py-4 text-[14px]"><span>Counting tools</span><ProgressLine label="Counting tools" value={Math.min(...u.reading) || undefined} /></div></Group> : null}
+      {u.waiting.length || u.failed.length ? <Group title="Not Included Yet">
+        {u.waiting.map(name => <Row key={name} title={name} subtitle="Still being asked" busy />)}
+        {u.failed.map(f => <Row key={f.machine} title={f.machine} subtitle={f.why} to="/t3" />)}
+      </Group> : null}
+      {use.models.length ? <ModelTable models={use.models} /> : null}
+    </>}
+  </>;
+}
+
+function ModelTable({ models }: { models: ReturnType<typeof useUsage>["use"]["models"] }) {
   return (
-    <>
-      <LargeTitle title="AI Usage" center={<Segmented label="Time" value={range} onChange={setRange} options={[...ranges]} />} actions={<BoardActions board={board} />} />
-      {u.loading ? <><p role="status" className="mb-3 text-center text-[13px] text-muted">Asking T3 Code on every machine…</p><GroupSkeleton rows={5} /></> : <>
-        {u.waiting.length ? <p role="status" className="mb-3 text-center text-[13px] text-muted">Still waiting for {u.waiting.join(", ")}…</p> : null}
-        {u.reading.length ? <div className="mb-4"><ProgressLine label="Counting tools" value={Math.min(...u.reading) || undefined} /><p className="mt-1.5 text-center text-[12px] text-muted">Counting tools for the first time. This happens once.</p></div> : null}
-        <Board board={board} />
-        {u.failed.length ? <Group className="mt-6" title="Not included">{u.failed.map(f => <Row key={f.machine} title={f.machine} subtitle={f.why} to="/t3" />)}</Group> : null}
-        {use.models.length ? (
-          <details className="mt-6 rounded-[18px] bg-surface px-4 py-3 text-[13px]"><summary className="cursor-pointer font-semibold">Show as a table</summary>
-            <div className="mt-3 overflow-x-auto"><table className="w-full text-left tabular-nums"><thead className="text-muted"><tr><th className="py-1.5 pr-3 font-medium">Model</th><th className="pr-3 font-medium">Tokens</th><th className="pr-3 font-medium">Written</th><th className="font-medium">API price</th></tr></thead>
-              <tbody>{use.models.map(m => <tr key={m.name} className="border-t border-separator"><td className="py-1.5 pr-3">{m.name}</td><td className="pr-3">{m.tokens.toLocaleString()}</td><td className="pr-3">{m.output.toLocaleString()}</td><td>{money(m.cost)}</td></tr>)}</tbody></table></div>
-          </details>
-        ) : null}
-      </>}
-    </>
+    <Group title="Every Model">
+      <div className="overflow-x-auto px-4 py-2">
+        <table className="w-full text-left text-[14px] tabular-nums lg:text-[13px] [&_td]:py-2 [&_td]:pr-4 [&_th]:py-2 [&_th]:pr-4 [&_:is(td,th):not(:first-child)]:text-right">
+          <thead className="text-muted"><tr><th className="font-medium">Model</th><th className="font-medium">Tokens</th><th className="font-medium">Written</th><th className="!pr-0 font-medium">API price</th></tr></thead>
+          <tbody>{models.map(m => <tr key={m.name} className="border-t-[0.5px] border-separator"><td>{m.name}</td><td>{compact(m.tokens)}</td><td>{compact(m.output)}</td><td className="!pr-0">{money(m.cost)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </Group>
   );
 }

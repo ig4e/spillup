@@ -1,8 +1,7 @@
-import { LoadingRow } from "./Progress";
 import { useState, type ReactNode } from "react";
-import { Button } from "@heroui/react";
 import { RefreshCw } from "lucide-react";
 import { BrandTile } from "./brand";
+import { LoadingRow, Spinner } from "./Progress";
 import { Dot, Group, Row } from "./ui";
 import { api } from "../lib/api";
 import { relative } from "../lib/format";
@@ -103,7 +102,7 @@ function Credit({ credit }: { credit: QuotaCredit }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</div>
+      <div className="text-[13px] font-semibold text-muted lg:text-[12px]">{title}</div>
       {children}
     </div>
   );
@@ -132,16 +131,13 @@ function QuotaCard({ account, title }: { account: QuotaAccount; title: string })
   const shares = account.shares ?? [];
   const details = windows.length + models.length + credits.length > 0;
   return (
-    <div className="flex flex-col gap-3.5 px-4 py-3">
-      <div className="flex items-center gap-3">
+    <div className="flex flex-col gap-3.5 px-4 py-3.5 lg:px-3.5">
+      <div className="flex items-center gap-3.5 lg:gap-3">
         <BrandTile brand={account.provider} icon={provider.icon} color={provider.color} />
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="min-w-0 break-words text-[16px] leading-snug lg:text-[14px]">{title}</span>
-            {account.plan ? <span className="shrink-0 rounded-full bg-foreground/[0.07] px-2 py-0.5 text-[11px] font-medium text-foreground/80">{account.plan}</span> : null}
-          </div>
-          <div className="text-[13px] text-muted lg:text-xs">
-            {details ? `Checked ${relative(account.observed_at)}` : account.usage_status ? usageStatus[account.usage_status] : "This provider reports no usage"}
+          <div className="truncate text-[17px] leading-snug tracking-[-0.02em] lg:text-[13.5px]">{title}</div>
+          <div className="truncate text-[13px] text-muted lg:text-xs">
+            {account.plan ? `${account.plan} · ` : ""}{details ? relative(account.observed_at) : account.usage_status ? usageStatus[account.usage_status] : "This provider reports no usage"}
           </div>
         </div>
         <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted sm:text-[14px]"><Dot tone={state.tone} />{state.label}</span>
@@ -190,17 +186,16 @@ export function SharedQuotas() {
   return (
     <Group
       title={
-        <span className="flex items-center gap-2">
+        <span className="flex items-center justify-between gap-2">
           Quotas & Credits
-          <Button size="sm" variant="ghost" className="ml-auto h-7 gap-1.5 px-2 text-[13px] font-medium text-accent" isDisabled={refreshing} onPress={refetch} aria-label="Refetch quotas from the providers">
-            <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Refetching…" : "Refetch"}
-          </Button>
+          <button type="button" className="flex items-center gap-1.5 font-normal text-accent disabled:opacity-60" disabled={refreshing} onClick={() => void refetch()}>
+            {refreshing ? <Spinner size={13} /> : <RefreshCw className="size-3.5" aria-hidden />}Check Now
+          </button>
         </span>
       }
-      footer={data ? `The account holder checked ${relative(data.checked_at)}; it reads the providers every five minutes, or when you refetch (at most every 30 seconds).${refetchError ? ` Refetch failed: ${refetchError}` : refreshError ? " Refresh unavailable; showing the last reading." : ""}` : undefined}
+      footer={data ? `Checked ${relative(data.checked_at)}.${refetchError ? ` ${refetchError}` : refreshError ? " Showing the last reading." : ""}` : undefined}
     >
-      {error ? <Row title="Quotas unavailable" subtitle={<span className="whitespace-normal">{error.message}</span>} />
+      {error ? <Row wrap title="Quotas unavailable" subtitle={<span className="whitespace-normal">{error.message}</span>} />
         : accounts.length ? accounts.map((account) => {
           const n = (seen.get(account.provider) ?? 0) + 1;
           seen.set(account.provider, n);

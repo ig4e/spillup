@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { useId } from "react";
+import { memo, useId, type CSSProperties } from "react";
 import ampColor from "@lobehub/icons-static-svg/icons/amp-color.svg?raw";
 import antigravityColor from "@lobehub/icons-static-svg/icons/antigravity-color.svg?raw";
 import cursorMono from "@lobehub/icons-static-svg/icons/cursor.svg?raw";
@@ -23,7 +23,7 @@ import githubcopilot from "simple-icons/icons/githubcopilot.svg?raw";
 import linux from "simple-icons/icons/linux.svg?raw";
 import qwen from "simple-icons/icons/qwen.svg?raw";
 import tailscale from "simple-icons/icons/tailscale.svg?raw";
-import { IconTile, osTile, type Tint } from "./ui";
+import { IconTile, osTile, type TileSize, type Tint } from "./ui";
 
 /** A mark is an SVG (monochrome ones draw in currentColor) or a short wordmark. */
 type Mark = { svg: string } | { text: string };
@@ -82,51 +82,31 @@ const brands: Record<string, Brand> = {
   android: { mark: { svg: android }, bg: "#3ddc84", fg: "#073042", scale: 1.1 },
 };
 
-const box = { sm: "size-6 rounded-[6px]", md: "size-7 rounded-[7px]", lg: "size-12 rounded-[12px]" };
-const glyph = { sm: 14, md: 16, lg: 26 };
-const ring = "shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.1)] [.dark_&]:shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.16)]";
+const glyph: Record<TileSize, number> = { sm: 14, md: 17, lg: 27 };
+const letters: Record<TileSize, number> = { sm: 10.5, md: 13, lg: 21 };
+const dark = /^#(0d0d0d|1c1c1e)$/;
 
 /**
- * A brand's mark in the dashboard's rounded icon tile, like macOS System Settings.
+ * A brand's mark on the dashboard's rounded tile.
  * Unknown brands (providers appear dynamically) get the lucide `icon` in a `color` tile instead.
  */
-export function BrandTile({
-  brand,
-  icon,
-  color = "gray",
-  size = "md",
-  dim,
-}: {
-  brand?: string;
-  icon: LucideIcon;
-  color?: Tint;
-  size?: "sm" | "md" | "lg";
-  dim?: boolean;
+export const BrandTile = memo(function BrandTile({ brand, icon, color = "gray", size = "md", dim }: {
+  brand?: string; icon: LucideIcon; color?: Tint; size?: TileSize; dim?: boolean;
 }) {
   const b = brand ? brands[brand.toLowerCase()] : undefined;
   if (!b) return <IconTile icon={icon} color={dim ? "gray" : color} size={size} />;
   const light = b.bg === "light";
-  const px = Math.round(glyph[size] * (b.scale ?? 1));
+  const looks = [`tile tile--${size}`, light && "tile--light", light && !b.fg && "tile--art", dark.test(b.bg) && "tile--mono", dim && "tile--dim"].filter(Boolean).join(" ");
   return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center ${box[size]} ${ring} ${dim ? "opacity-60 grayscale" : ""}`}
-      style={{
-        color: b.fg ?? "#fff",
-        background: light ? "linear-gradient(180deg, #fff, #ececf0)" : `linear-gradient(180deg, color-mix(in oklab, ${b.bg} 84%, white), ${b.bg})`,
-      }}
-      aria-hidden
-    >
-      <BrandMark mark={b.mark} px={px} size={size} />
+    <span className={looks} style={{ "--tile": light ? "#8e8e93" : b.bg, "--glyph": b.fg ?? "#fff" } as CSSProperties} aria-hidden>
+      <BrandMark mark={b.mark} px={Math.round(glyph[size] * (b.scale ?? 1))} letter={letters[size]} />
     </span>
   );
-}
+});
 
-function BrandMark({ mark, px, size }: { mark: Mark; px: number; size: "sm" | "md" | "lg" }) {
+function BrandMark({ mark, px, letter }: { mark: Mark; px: number; letter: number }) {
   const id = useId().replace(/[^\w-]/g, "");
-  if ("text" in mark) {
-    const font = { sm: "text-[10px]", md: "text-[12px]", lg: "text-[20px]" }[size];
-    return <span className={`font-bold leading-none tracking-[-0.04em] ${font}`}>{mark.text}</span>;
-  }
+  if ("text" in mark) return <span className="font-bold leading-none tracking-[-0.04em]" style={{ fontSize: letter }}>{mark.text}</span>;
   const svg = mark.svg.replace(/<title>.*?<\/title>/, "").replaceAll("lobe-icons-", `${id}-`);
   return <span className="inline-flex [&>svg]:size-full [&>svg]:fill-current" style={{ width: px, height: px }} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
@@ -143,7 +123,7 @@ function osBrand(os?: string) {
 }
 
 /** A machine's operating system as a brand tile, grayed out when the machine is offline. */
-export function OsTile({ os, size, dim }: { os?: string; size?: "sm" | "md" | "lg"; dim?: boolean }) {
+export function OsTile({ os, size, dim }: { os?: string; size?: TileSize; dim?: boolean }) {
   const t = osTile(os);
   return <BrandTile brand={osBrand(os)} icon={t.icon} color={t.color} size={size} dim={dim} />;
 }

@@ -26,13 +26,14 @@ func readSpecs() Specs {
 func read() reading {
 	var r reading
 	if data, err := os.ReadFile("/proc/stat"); err == nil {
-		line, _, _ := strings.Cut(string(data), "\n")
-		fields := strings.Fields(line)
-		for i, f := range fields[1:] {
-			v, _ := strconv.ParseUint(f, 10, 64)
-			r.cpuTotal += v
-			if i != 3 && i != 4 {
-				r.cpuBusy += v
+		for i, line := range strings.Split(string(data), "\n") {
+			if !strings.HasPrefix(line, "cpu") {
+				break
+			}
+			if c := cpuLine(line); i == 0 {
+				r.cpuBusy, r.cpuTotal = c.busy, c.total
+			} else {
+				r.cores = append(r.cores, c)
 			}
 		}
 	}
@@ -45,7 +46,10 @@ func read() reading {
 			}
 		}
 	}
-	r.memTotal = mem["MemTotal"]
+	r.memTotal, r.swapTotal = mem["MemTotal"], mem["SwapTotal"]
+	if free := mem["SwapFree"]; free <= r.swapTotal {
+		r.swapUsed = r.swapTotal - free
+	}
 	if avail := mem["MemAvailable"]; avail <= r.memTotal {
 		r.memUsed = r.memTotal - avail
 	}
@@ -74,8 +78,23 @@ func read() reading {
 			}
 		}
 	}
+	r.fetched, r.written = diskBytes()
+	r.temp = cpuTemp()
 	r.procs = processes()
 	return r
+}
+
+// cpuLine adds up one line of /proc/stat; idle and waiting for a disk are its fourth and fifth numbers.
+func cpuLine(line string) (c coreTimes) {
+	fields := strings.Fields(line)
+	for i, f := range fields[1:] {
+		v, _ := strconv.ParseUint(f, 10, 64)
+		c.total += v
+		if i != 3 && i != 4 {
+			c.busy += v
+		}
+	}
+	return c
 }
 
 var pageSize = uint64(os.Getpagesize())
@@ -92,23 +111,15 @@ func processes() map[int]procTimes {
 		if err != nil {
 			continue
 		}
-		data, err := os.ReadFile("/proc/" + e.Name() + "/stat")
-		if err != nil {
-			continue
-		}
-		text := string(data)
-		open, close := strings.IndexByte(text, '('), strings.LastIndexByte(text, ')')
-		if open < 0 || close < open {
-			continue
-		}
-		f := strings.Fields(text[close+1:])
-		if len(f) < 22 {
+		name, f, ok := statOf("/proc/" + e.Name())
+		if !ok {
 			continue
 		}
 		utime, _ := strconv.ParseUint(f[11], 10, 64)
 		stime, _ := strconv.ParseUint(f[12], 10, 64)
 		rss, _ := strconv.ParseUint(f[21], 10, 64)
-		out[pid] = procTimes{name: text[open+1 : close], cpu: utime + stime, mem: rss * pageSize}
+		threads, _ := strconv.Atoi(f[17])
+		out[pid] = procTimes{name: name, cpu: utime + stime, mem: rss * pageSize, threads: threads}
 	}
 	return out
 }

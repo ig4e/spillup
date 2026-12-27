@@ -1,0 +1,76 @@
+/* The window: a sidebar flush with its edge, one blurred toolbar across the page, and a floating tab bar on phones. */
+.shell { min-height: 100svh }
+.shell > main { container-type: inline-size; min-width: 0 }
+.page { --gutter: max(var(--side), calc((100cqw - var(--measure)) / 2)); --measure: 720px; min-width: 0; padding-inline: var(--gutter) }
+.page--wide { --measure: 1120px }
+.page--full { --measure: 100cqw; display: flex; flex-direction: column; height: 100dvh }
+
+/* The bar is part of the page and spans it; its hairline comes once something is under it. */
+.bar { position: sticky; top: 0; z-index: 20; display: flex; flex: none; align-items: center; margin-inline: calc(var(--gutter) * -1) }
+.bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--background) 78%, transparent); border-bottom: 0.5px solid transparent; -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7); transition: border-color 0.2s; pointer-events: none }
+.bar[data-under]::before { border-color: var(--separator) }
+.bar h1, .bar p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar-title { min-width: 0 }
+.bar-trail { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px }
+.bar-sentinel { height: 1px; margin-bottom: -1px }
+
+.dock { --tab-bar-accent: var(--accent); position: fixed; inset: auto 0 0; z-index: 30; display: flex; justify-content: center; pointer-events: none;
+  padding: 0 max(20px, env(safe-area-inset-right)) max(calc(env(safe-area-inset-bottom) - 6px), 14px) max(20px, env(safe-area-inset-left)) }
+.dock > * { pointer-events: auto; width: 100%; max-width: 440px }
+
+@media (width < 64rem) {
+  html { -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(env(safe-area-inset-top) + 72px) }
+  /* Glass draws a little past its control; at the screen's edge that must not widen the page. */
+  html, body { overflow-x: clip }
+  .shell { --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) }
+  .page { min-height: 100svh; padding-bottom: calc(env(safe-area-inset-bottom) + 108px) }
+  .page--full { min-height: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 88px) }
+  .bar { height: calc(env(safe-area-inset-top) + 60px); padding: env(safe-area-inset-top) var(--side) 0; gap: 12px; margin-bottom: 10px }
+  .bar--root .bar-title { flex: 1 }
+  .bar--root h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.024em; line-height: 1.15 }
+  /* A page further in: back and actions at the sides, and the title in the true middle. */
+  .bar--inner { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr) }
+  .bar--inner .bar-title { text-align: center }
+  .bar--inner h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25 }
+  .bar p { font-size: 12px; line-height: 1.3; color: var(--muted) }
+  .bar-views { display: grid; margin: 0 0 18px }
+}
+@media (min-width: 64rem) {
+  html { scrollbar-gutter: stable }
+  .shell { --side: 24px; padding-left: var(--sidebar); transition: padding-left 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) }
+  .page { padding-bottom: 56px }
+  .page--full { padding-bottom: 0 }
+  .bar { height: 56px; padding: 0 14px; gap: 14px; margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) }
+  .bar-lead { display: flex; min-width: 0; align-items: center; gap: 12px }
+  .bar h1 { font-size: 15px; font-weight: 650; letter-spacing: -0.012em; line-height: 1.25 }
+  .bar p { font-size: 11px; line-height: 1.25; color: var(--muted) }
+  .bar-trail { grid-column: 3 }
+}
+
+.sidebar { position: fixed; inset: 0 auto 0 0; z-index: 25; display: flex; flex-direction: column; width: var(--sidebar); overflow: hidden; background: var(--sidebar-surface); border-right: 0.5px solid var(--separator); transition: width 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) }
+.sidebar-top { display: flex; flex: none; align-items: center; gap: 6px; height: 56px; padding: 0 10px }
+.sidebar nav { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 12px; scrollbar-width: none }
+.sidebar h2 { padding: 0 8px; height: 26px; line-height: 26px; font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap }
+.sidebar section + section { margin-top: 12px }
+.sidebar-foot { flex: none; padding: 8px 10px 10px; border-top: 0.5px solid var(--separator) }
+.sidebar-search { display: flex; flex: 1; min-width: 0; height: 32px; align-items: center; gap: 7px; padding: 0 11px; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: 13px; outline: none }
+.sidebar-search:hover { background: var(--fill-strong) }
+.sidebar-search svg { width: 14px; height: 14px; flex: none }
+.sidebar-search kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: 0.7 }
+.side-link { display: flex; height: 34px; align-items: center; gap: 9px; padding: 0 8px; border-radius: 9px; font-size: 13px; white-space: nowrap; outline: none }
+.side-link:hover { background: var(--fill) }
+.side-link[aria-current] { background: var(--accent); color: white; font-weight: 600 }
+.side-link small { display: block; font-size: 11px; color: var(--muted) }
+.sidebar-search:focus-visible, .side-link:focus-visible { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 55%, transparent) }
+.sidebar--narrow .sidebar-top { flex-direction: column-reverse; height: auto; padding-block: 12px 4px }
+.sidebar--narrow .side-link { justify-content: center; padding: 0 }
+.sidebar--narrow .sidebar-foot .side-link > :not(:first-child) { display: none }
+
+.status-pill { position: fixed; z-index: 32; left: 50%; translate: -50%; bottom: calc(env(safe-area-inset-bottom) + 100px); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 9px 16px; border-radius: 999px; background: var(--overlay); box-shadow: var(--float); font-size: 13px; animation: appear 0.25s }
+@media (min-width: 64rem) { .status-pill { bottom: 22px } }
+
+.busy-bar { position: fixed; inset: 0 0 auto; z-index: 90; pointer-events: none; animation: appear 0.2s 0.35s both }
+.busy-bar .progress-line { height: 2.5px; border-radius: 0; background: transparent }
+.spotlight { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: center; align-items: flex-start; padding-top: max(14svh, calc(env(safe-area-inset-top) + 20px)); background: color-mix(in oklab, var(--background) 55%, transparent); animation: appear 0.15s }
+.access-requests { position: fixed; z-index: 60; left: 50%; translate: -50%; bottom: calc(env(safe-area-inset-bottom) + 100px); display: grid; gap: 14px; width: min(30rem, calc(100% - 24px)); padding: 16px 18px; border-radius: 26px; background: var(--overlay); box-shadow: var(--float) }
+@media (min-width: 64rem) { .access-requests { bottom: 24px } }

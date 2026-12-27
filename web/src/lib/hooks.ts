@@ -1,8 +1,9 @@
 import { useIsFetching, useQuery as useTanStackQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, currentRemote, queryPath, subscribeRemote, syncRemote, type DashboardRead } from "./api";
 import { dashboardClient, dashboardKey, defaultFreshness } from "./query-cache";
 import { aboutOneMachine } from "./scope";
+import { turnPage } from "./page-turn";
 import { toast } from "./toast";
 import type { Done, SetupProgress } from "./types";
 
@@ -33,13 +34,14 @@ export function useQuery<T>(load: DashboardRead<T> | (() => Promise<T>), every =
   });
   const { refetch } = query;
   const reload = useCallback(async () => { await refetch({ cancelRefetch: false }); }, [refetch]);
-  return {
-    data: query.data,
-    error: query.data === undefined ? query.error ?? undefined : undefined,
-    refreshError: query.data !== undefined ? query.error ?? undefined : undefined,
-    loading: query.isPending,
+  const { data, error: problem, isPending } = query;
+  return useMemo(() => ({
+    data,
+    error: data === undefined ? problem ?? undefined : undefined,
+    refreshError: data !== undefined ? problem ?? undefined : undefined,
+    loading: isPending,
     reload,
-  };
+  }), [data, problem, isPending, reload]);
 }
 
 /** Resumes a running local task on page load and polls without stacking requests. */
@@ -123,17 +125,39 @@ export function useAction() {
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
-window.addEventListener("popstate", notify);
+
+let shown = window.location.pathname;
+let depth = window.history.state?.depth ?? 0;
+window.addEventListener("popstate", event => {
+  const from = shown, was = depth;
+  shown = window.location.pathname;
+  depth = historyDepth();
+  // A swipe back on a phone already moved the page.
+  if (event.hasUAVisualTransition) notify();
+  else void turnPage(from, shown, depth < was ? "back" : "forward", notify);
+});
 
 export function navigate(to: string) {
   if (to === window.location.pathname + window.location.search) return;
   const target = new URL(to, window.location.origin);
   const machine = currentRemote();
   if (machine && aboutOneMachine(target.pathname)) target.searchParams.set("machine", machine);
-  window.history.pushState({ depth: historyDepth() + 1 }, "", target.pathname + target.search + target.hash);
-  window.scrollTo({ top: 0 });
-  notify();
-  syncRemote();
+  const address = target.pathname + target.search + target.hash;
+  // The same page under another address, such as one whose request was taken up, isn't a step to go back to.
+  if (target.pathname === window.location.pathname) {
+    window.history.replaceState(window.history.state, "", address);
+    notify();
+    syncRemote();
+    return;
+  }
+  const from = shown;
+  shown = target.pathname;
+  void turnPage(from, shown, "forward", () => {
+    window.history.pushState({ depth: ++depth }, "", address);
+    window.scrollTo({ top: 0 });
+    notify();
+    syncRemote();
+  });
 }
 
 const historyDepth = (): number => window.history.state?.depth ?? 0;
@@ -162,30 +186,6 @@ export function usePath() {
     },
     () => window.location.pathname,
   );
-}
-
-export type Theme = "system" | "light" | "dark";
-
-function appearance(): Theme {
-  const choice = document.documentElement.dataset.appearance;
-  return choice === "light" || choice === "dark" ? choice : "system";
-}
-
-function subscribeAppearance(listener: () => void) {
-  window.addEventListener("spillup:appearance", listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    window.removeEventListener("spillup:appearance", listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-export function useTheme(): [Theme, (t: Theme) => void] {
-  const theme = useSyncExternalStore(subscribeAppearance, appearance);
-  return [theme, (choice) => {
-    try { localStorage.setItem("theme", choice); } catch { /* Keep the choice for this tab. */ }
-    window.dispatchEvent(new CustomEvent("spillup:appearance", { detail: choice }));
-  }];
 }
 
 /** The machine whose dashboard is shown, or null for this one. */

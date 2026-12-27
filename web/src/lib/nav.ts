@@ -1,18 +1,19 @@
 import {
   Activity, House, KeyRound, MonitorSmartphone, Network, Settings, ShieldCheck, Share2, Sparkles, Stethoscope, type LucideIcon,
 } from "lucide-react";
-import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { lazy, type ComponentType } from "react";
 import type { Tint } from "../components/ui";
 import type { Overview } from "./types";
 
 export interface View {
   path: string;
   label: string;
-  page: LazyExoticComponent<ComponentType>;
+  /** The page itself once its code is here, else a stand-in that waits for it. */
+  page: () => ComponentType;
   /** Loads the page's code ahead of the press that opens it. */
   load: () => Promise<unknown>;
-  /** Full-bleed pages use the whole window. */
-  bleed?: boolean;
+  /** How much of the window it takes: a column of settings, a wide board, or everything without scrolling. */
+  size?: "wide" | "full";
   /** Hides the view while it has nothing to offer. */
   shows?: (o: Overview) => boolean;
 }
@@ -28,11 +29,14 @@ export interface Hub {
   views: View[];
 }
 
-function view(path: string, label: string, load: () => Promise<Record<string, unknown>>, name: string, more: Partial<View> = {}): View {
-  return { path, label, load, page: lazy(async () => ({ default: (await load())[name] as ComponentType })), ...more };
+function view(path: string, label: string, fetch: () => Promise<Record<string, unknown>>, name: string, more: Partial<View> = {}): View {
+  let ready: ComponentType | undefined;
+  const load = async () => ready ??= (await fetch())[name] as ComponentType;
+  const waiting = lazy(async () => ({ default: await load() }));
+  return { path, label, load, page: () => ready ?? waiting, ...more };
 }
 
-const home: Hub = { id: "home", label: "Home", icon: House, color: "blue", tab: true, views: [view("/", "Home", () => import("../pages/Overview"), "OverviewPage")] };
+const home: Hub = { id: "home", label: "Home", icon: House, color: "blue", tab: true, views: [view("/", "Home", () => import("../pages/Overview"), "OverviewPage", { size: "wide" })] };
 
 export const sections: { title: string; hubs: Hub[] }[] = [
   { title: "Your Fleet", hubs: [
@@ -42,13 +46,14 @@ export const sections: { title: string; hubs: Hub[] }[] = [
       view("/tailscale", "Network", () => import("../pages/Tailscale"), "TailscalePage"),
     ] },
     { id: "remote", label: "Remote", icon: MonitorSmartphone, color: "indigo", tab: true, views: [
-      view("/desktop", "Desktop", () => import("../pages/Remote"), "RemotePage", { bleed: true }),
-      view("/terminal", "Terminal", () => import("../pages/Terminal"), "TerminalPage", { bleed: true }),
+      view("/desktop", "Desktop", () => import("../pages/Remote"), "RemotePage", { size: "wide" }),
+      view("/terminal", "Terminal", () => import("../pages/Terminal"), "TerminalPage", { size: "full" }),
       view("/files", "Files", () => import("../pages/Files"), "FilesPage"),
     ] },
     { id: "activity", label: "Activity", icon: Activity, color: "teal", views: [
-      view("/activity", "Activity", () => import("../pages/Activity"), "ActivityPage", { bleed: true }),
-      view("/usage", "AI Usage", () => import("../pages/Usage"), "UsagePage"),
+      view("/activity", "Activity", () => import("../pages/Activity"), "ActivityPage", { size: "wide" }),
+      view("/history", "History", () => import("../pages/History"), "HistoryPage"),
+      view("/usage", "AI Usage", () => import("../pages/Usage"), "UsagePage", { size: "wide" }),
     ] },
   ] },
   { title: "AI", hubs: [
@@ -56,7 +61,7 @@ export const sections: { title: string; hubs: Hub[] }[] = [
     { id: "accounts", label: "Accounts", icon: KeyRound, color: "orange", views: [
       view("/accounts", "Shared", () => import("../pages/Accounts"), "AccountsPage"),
       view("/sign-in", "Sign-In", () => import("../pages/SignIn"), "SignInPage", { shows: o => !o.service?.hub_only }),
-      view("/proxy", "CLIProxyAPI", () => import("../pages/Proxy"), "ProxyPage", { bleed: true }),
+      view("/proxy", "CLIProxyAPI", () => import("../pages/Proxy"), "ProxyPage", { size: "full" }),
     ] },
     { id: "agents", label: "Skills & MCP", icon: Sparkles, color: "purple", views: [
       view("/skills", "Skills", () => import("../pages/Skills"), "SkillsPage"),
@@ -97,4 +102,4 @@ export function findView(path: string): { hub: Hub; view: View } {
 }
 
 /** Loads a page's code before it is opened; a failed load is retried when it is. */
-export const loadPage = (path: string) => void findView(path).view.load().catch(() => {});
+export const loadPage = (path: string): Promise<unknown> => findView(path).view.load().catch(() => {});

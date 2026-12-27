@@ -1,5 +1,15 @@
-import { Spinner } from "@heroui/react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+
+const SPOKES = 8;
+
+/** Apple's activity indicator. */
+export function Spinner({ size = 18, className = "" }: { size?: number; className?: string }) {
+  return (
+    <span aria-hidden className={`spinner ${className}`} style={{ fontSize: size }}>
+      {Array.from({ length: SPOKES }, (_, i) => <i key={i} style={{ rotate: `${i / SPOKES}turn`, animationDelay: `${(i / SPOKES - 1) * 0.9}s` } as CSSProperties} />)}
+    </span>
+  );
+}
 
 /** A line that fills as work advances, or sweeps while its length isn't known. */
 export function ProgressLine({ value, label, tone = "accent" }: { value?: number; label: string; tone?: "accent" | "success" | "danger" }) {
@@ -15,21 +25,11 @@ export function ProgressLine({ value, label, tone = "accent" }: { value?: number
 
 /** Something on its way: never a bare "Loading". */
 export function LoadingRow({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
-  return (
-    <div role="status" className="group-row relative flex min-h-11 items-center gap-3 px-4 py-2 text-[14px] text-muted">
-      {icon ?? <Spinner size="sm" color="current" className="shrink-0" />}
-      <span className="min-w-0 flex-1">{children}</span>
-    </div>
-  );
+  return <div role="status" className="group-row waiting">{icon ?? <Spinner />}<span className="min-w-0 flex-1">{children}</span></div>;
 }
 
 export function LoadingPane({ children }: { children: ReactNode }) {
-  return (
-    <div role="status" className="flex flex-1 flex-col items-center justify-center gap-3 py-14 text-center text-[14px] text-muted">
-      <Spinner color="current" />
-      <span>{children}</span>
-    </div>
-  );
+  return <div role="status" className="pane"><Spinner size={26} /><span>{children}</span></div>;
 }
 
 export interface Step { id: string; label: string }

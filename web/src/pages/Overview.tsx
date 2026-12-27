@@ -1,12 +1,12 @@
+import { PageBar } from "../components/PageBar";
 import { SetupPreview } from "../components/SetupPreview";
 import { Button } from "../components/Button";
 import { Crown, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
-import { useOverview } from "../App";
-import { Choice, Group, GroupSkeleton, IconTile, LargeTitle, Row } from "../components/ui";
+import { useOverview } from "../lib/overview";
+import { Choice, Group, GroupSkeleton, IconTile, Problem } from "../components/ui";
 import { Board, BoardActions, useBoard, type Widget } from "../components/Board";
-import { AccountsWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, MachinesWidget, ToolsWidget, UsageWidget } from "../components/widgets";
-import { OverviewActivity } from "../components/OverviewActivity";
+import { AccountsWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ToolsWidget, UsageWidget } from "../components/widgets";
 import { TaskLog } from "../components/TaskProgress";
 import { api } from "../lib/api";
 import type { Placed } from "../lib/board";
@@ -16,30 +16,31 @@ import type { Overview } from "../lib/types";
 export function OverviewPage() {
   const overview = useOverview();
   if (overview.data && !overview.data.installed) return <NotSetUp />;
-  if (!overview.data) return <><LargeTitle title="Home" />{overview.loading ? <GroupSkeleton rows={4} /> : <Group><Row title={overview.error?.message ?? "This machine didn’t answer"} accessory={<Button variant="secondary" onPress={overview.reload}>Try Again</Button>} /></Group>}</>;
+  if (!overview.data) return <><PageBar title="Home" />{overview.loading ? <GroupSkeleton rows={4} /> : <Problem title="This machine didn’t answer" action={<Button variant="secondary" onPress={overview.reload}>Try Again</Button>}>{overview.error?.message}</Problem>}</>;
   return <Home host={overview.data} />;
 }
 
 const original: Placed[] = [
-  { id: "accounts", size: "m" }, { id: "checks", size: "m" }, { id: "load", size: "l" }, { id: "machines", size: "l" }, { id: "usage", size: "m" }, { id: "limits", size: "m" }, { id: "links", size: "m" },
+  { id: "accounts", size: "s" }, { id: "checks", size: "s" }, { id: "load", size: "m" }, { id: "usage", size: "l" }, { id: "machines", size: "m" }, { id: "limits", size: "m" },
+  { id: "links", size: "m" }, { id: "downloads", size: "m" },
 ];
 
 /** Your fleet at a glance: widgets you arrange yourself. */
 function Home({ host }: { host: Overview }) {
   const widgets: Widget[] = [
-    { id: "accounts", title: "Accounts", sizes: ["m", "l"], render: () => <AccountsWidget host={host} /> },
-    { id: "checks", title: "Doctor", sizes: ["m", "s"], render: () => <ChecksWidget /> },
-    { id: "load", title: "This Machine", sizes: ["l"], render: () => <OverviewActivity host={host} /> },
-    { id: "machines", title: "Machines", sizes: ["l", "m"], render: () => <MachinesWidget /> },
-    { id: "usage", title: "AI Usage", sizes: ["m", "l"], render: () => <UsageWidget /> },
-    { id: "limits", title: "Limits", sizes: ["m", "l"], render: () => <LimitsWidget /> },
-    { id: "links", title: "T3 Code Links", sizes: ["m", "s"], render: () => <LinksWidget /> },
-    { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], render: () => <DownloadsWidget /> },
-    { id: "tools", title: "Most Used Tools", sizes: ["m", "l"], render: () => <ToolsWidget /> },
+    { id: "accounts", title: "Accounts", sizes: ["s"], to: "/accounts", render: () => <AccountsWidget host={host} /> },
+    { id: "checks", title: "Doctor", sizes: ["s", "m"], to: "/doctor", render: size => <ChecksWidget size={size} /> },
+    { id: "load", title: "This Machine", sizes: ["m", "l"], to: "/activity", render: size => <LoadWidget name={host.name} size={size} /> },
+    { id: "machines", title: "Machines", sizes: ["m", "l"], to: "/machines", render: size => <MachinesWidget size={size} /> },
+    { id: "usage", title: "AI Usage", sizes: ["l", "m"], to: "/usage", render: size => <UsageWidget size={size} /> },
+    { id: "limits", title: "Limits", sizes: ["m", "l"], to: "/accounts", render: size => <LimitsWidget size={size} /> },
+    { id: "links", title: "T3 Code Links", sizes: ["m", "l"], to: "/t3", render: size => <LinksWidget size={size} /> },
+    { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], to: "/files", render: size => <DownloadsWidget size={size} /> },
+    { id: "tools", title: "Most Used Tools", sizes: ["m", "l"], to: "/usage", render: size => <ToolsWidget size={size} /> },
   ];
   const board = useBoard("home", widgets, original);
   return <>
-    <LargeTitle title="Home" actions={<BoardActions board={board} />} />
+    <PageBar title="Home" actions={<BoardActions board={board} />} />
     <Board board={board} />
   </>;
 }
@@ -64,14 +65,14 @@ function NotSetUp() {
   };
 
   const roles = [
-    { id: "hub", icon: Crown, color: "yellow", title: "Main", subtitle: "Works, and holds the logins for every machine. Pick the one that’s on the most." },
-    { id: "standby", icon: RefreshCw, color: "blue", title: "Worker + Standby", subtitle: "Works with the accounts, and takes over holding them while the main machine is off." },
-    { id: "use", icon: Users, color: "gray", title: "Worker", subtitle: "Works with the accounts through the main machine and keeps no copy of the logins." },
+    { id: "hub", icon: Crown, color: "yellow", title: "Main", subtitle: "Holds the logins. Pick one that’s mostly on." },
+    { id: "standby", icon: RefreshCw, color: "blue", title: "Worker + Standby", subtitle: "Takes over while the main one is off." },
+    { id: "use", icon: Users, color: "gray", title: "Worker", subtitle: "Uses the accounts and keeps no logins." },
   ] as const;
 
   return (
     <>
-      <LargeTitle title="Welcome to spillup" subtitle="Every machine works with your accounts at the same time; one of them holds the logins. Set this machine up and spillup installs Tailscale, the accounts service, T3 Code's link and your skills, and starts them at boot." />
+      <PageBar title="Welcome to spillup" text="Name this machine and pick its role. spillup sets up the rest." />
       {progress ? (
         <TaskLog
           progress={progress}
@@ -82,14 +83,14 @@ function NotSetUp() {
         />
       ) : (
         <>
-          <Group title="This Machine's Name" footer="Its address on your network: lowercase letters, digits and dashes.">
-            <div className="px-4 py-2.5">
+          <Group title="This Machine's Name" footer="Lowercase letters, digits and dashes.">
+            <div className="group-row">
               <input
                 aria-label="This machine's name"
                 value={name}
                 onChange={(e) => setName(e.target.value.toLowerCase())}
                 placeholder="my-desktop"
-                className="w-full bg-transparent text-[14px] outline-none placeholder:text-muted"
+                className="w-full bg-transparent text-[17px] outline-none placeholder:text-muted lg:text-[13.5px]"
               />
             </div>
           </Group>
@@ -99,8 +100,8 @@ function NotSetUp() {
             ))}
           </Group>
           {valid ? <SetupPreview key={`${name}/${role}`} name={name} role={role} /> : null}
-          {problem ? <p className="mb-4 px-1 text-sm text-danger">{problem}</p> : null}
-          <Button isDisabled={!valid} onPress={start}>
+          {problem ? <p role="alert" className="mb-4 px-4 text-sm text-danger">{problem}</p> : null}
+          <Button size="lg" className="w-full lg:w-auto" isDisabled={!valid} onPress={start}>
             Set Up This Machine
           </Button>
         </>

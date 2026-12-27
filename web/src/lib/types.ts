@@ -350,6 +350,7 @@ export interface Specs {
   cores: number;
   mem_total: number;
   disk_total?: number;
+  swap_total?: number;
 }
 
 export interface Sample {
@@ -357,6 +358,11 @@ export interface Sample {
   cpu: number;
   mem_used: number;
   disk_used?: number;
+  swap_used?: number;
+  /** The processor's, in °C. */
+  temp?: number;
+  read_rate?: number;
+  write_rate?: number;
   load1?: number;
   rx_rate: number;
   tx_rate: number;
@@ -370,7 +376,20 @@ export interface Process {
   name: string;
   cpu: number;
   mem: number;
+  threads?: number;
 }
+export interface ProcessDetail {
+  pid: number;
+  name: string;
+  user?: string;
+  command?: string;
+  path?: string;
+  started?: string;
+  parent?: number;
+  parent_name?: string;
+  threads?: number;
+}
+export type PowerAction = "lock" | "sleep" | "restart" | "shutdown";
 
 export interface Stats {
   specs: Specs;
@@ -378,6 +397,9 @@ export interface Stats {
   history: Sample[];
   processes: Process[];
   process_count: number;
+  cores?: number[];
+  battery?: { percent: number; charging?: boolean };
+  volumes?: { name: string; used: number; total: number }[];
 }
 
 export interface RemoteHost {

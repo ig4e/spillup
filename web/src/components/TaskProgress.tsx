@@ -68,7 +68,7 @@ function PasswordPrompt({ prompt }: { prompt: string }) {
         if (password) void send();
       }}
     >
-      <div className="flex items-center gap-2 text-[14px] font-medium">
+      <div className="flex items-center gap-2 text-[15px] font-medium lg:text-[14px]">
         <IconTile icon={Lock} color="blue" size="sm" /> Setup needs your password
       </div>
       <div className="text-xs text-muted">
@@ -82,12 +82,12 @@ function PasswordPrompt({ prompt }: { prompt: string }) {
           aria-label="Your password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="flex-1 rounded-lg bg-surface px-3 py-1.5 text-[14px] shadow-[0_0_0_0.5px_var(--border)] outline-none focus:ring-2 focus:ring-accent/50"
+          className="field min-w-0 flex-1"
         />
         <Button type="submit" size="sm" isDisabled={!password || sending}>
           Continue
         </Button>
-        <Button size="sm" variant="ghost" isDisabled={sending} onPress={() => void send(true)}>
+        <Button size="sm" variant="plain" isDisabled={sending} onPress={() => void send(true)}>
           Cancel
         </Button>
       </div>

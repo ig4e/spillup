@@ -26,13 +26,13 @@ export function Scan() {
 
   return (
     <Group
-      title="Tailnet discovery"
-      footer={problem ?? "Checks which online Tailnet devices run Spillup."}
+      
+      footer={problem ?? undefined}
     >
       <Row
         icon={<IconTile icon={Radar} color="teal" />}
-        title="Scan Your Tailnet"
-        subtitle={devices ? `${devices.filter((d) => d.spillup).length} of ${devices.length} devices run spillup` : undefined}
+        title="Find spillup"
+        subtitle={devices ? `${devices.filter((d) => d.spillup).length} of ${devices.length} devices` : undefined}
         accessory={
           <Button size="sm" variant="secondary" isPending={scanning} onPress={scan}>
             <>{devices ? "Scan Again" : "Scan"}</>

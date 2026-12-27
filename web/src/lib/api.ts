@@ -1,7 +1,7 @@
 import { clearDeniedData, dashboardClient, dashboardKey, invalidateDashboard } from "./query-cache";
 import { whileAsking, type Refusal } from "./approval";
 import type { AccessMode, AccessState, Capability, FileListing, T3Startup, T3Usage, ToolUse, T3Code, T3Links, FleetPreview, HealthObservation, JobRecord, QuotaSummary, T3Phones } from "./types";
-import type { SetupPreview, ActivityEntry, App, Device, SSHState, RemoteState, Stats, Doctor, SetupProgress, Done, Keys, LoginStatus, Machines, Overview, OwnState, SignIn, SignInStatus, SkillSharingAction, Skills, T3State, UpdateState } from "./types";
+import type { SetupPreview, ActivityEntry, App, Device, SSHState, RemoteState, Stats, PowerAction, ProcessDetail, Doctor, SetupProgress, Done, Keys, LoginStatus, Machines, Overview, OwnState, SignIn, SignInStatus, SkillSharingAction, Skills, T3State, UpdateState } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -252,6 +252,13 @@ export const api = {
   recentActivity: read<ActivityEntry[]>("activity"),
   /** A machine's specs and load: this one, or another by name, whichever dashboard is shown. */
   statsOf: (machine: string | null) => read<Stats>(queryPath("stats", machine), true),
+  /** The same with every program, for the page that lists them; an older spillup answers with its busiest. */
+  processesOf: (machine: string | null) => read<Stats>(queryPath("stats", machine) + "?processes=all", true),
+  processOf: async (machine: string | null, pid: number) => {
+    if (machine) await call<Done>("POST", queryPath("access/ask", machine), { capability: "control" }, true);
+    return call<ProcessDetail>("GET", queryPath("processes/detail", machine) + `?pid=${pid}`, undefined, true);
+  },
+  power: (machine: string | null, action: PowerAction) => call<Done>("POST", queryPath("power", machine), { action }, true),
   /** Asks a program on machine (null: this one) to quit, or with force ends it. */
   endProcess: (machine: string | null, pid: number, force: boolean) =>
     post(machine ? `remote/${encodeURIComponent(machine)}/processes/end` : "processes/end", { pid, force }, true),

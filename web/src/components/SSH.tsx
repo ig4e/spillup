@@ -14,15 +14,11 @@ export function SSHGroup() {
   const st = ssh.data;
   if (!st) return ssh.loading ? <GroupSkeleton rows={2} /> : null;
   const server = st.server === "tailscale" ? "Tailscale SSH" : "OpenSSH Server";
-  const how =
-    st.server === "tailscale"
-      ? "Tailscale SSH signs you in with your Tailscale account: no keys or passwords."
-      : "Windows' own SSH server, let in through the firewall from your tailnet only; your machines' keys sign you in.";
   return (
     <>
       <Group
         title="SSH"
-        footer={`${how} spillup names every machine in ~/.ssh/config, so \`ssh <name>\` works from any of them, at home or away.${st.problem ? ` ${st.problem}` : ""}`}
+        footer={st.problem || undefined}
       >
         <Row
           icon={<IconTile icon={SquareTerminal} color="graphite" />}
@@ -48,7 +44,7 @@ export function SSHGroup() {
         ))}
         <Row
           icon={<IconTile icon={RefreshCw} color="gray" />}
-          title={pending === "sync" ? "Asking your machines…" : "Refresh SSH Names and Keys"}
+          title={pending === "sync" ? "Asking your machines…" : "Refresh Names and Keys"}
           tone="accent"
           busy={pending === "sync"}
           onPress={pending ? undefined : () => run("sync", api.sshSync, ssh.reload)}

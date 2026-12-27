@@ -19,5 +19,8 @@ same network, asked about once, asked about every time, or off.
   dashboard password. A device never answers for itself, and what is off stays off.
 - Files are limited to the home folder, resolved by the operating system so no link or `..` leads out of it. Hidden
   files and app data are never listed, read or written, and nothing is ever replaced.
+- A program's command line, which can carry keys, and locking, sleep, restart and shut down need the same permission as
+  changes.
+- The browser keeps the last answers of a few pages to show them at once: names, states and counts, never a key.
 - Any machine that holds the fleet's key is trusted to say which of your devices it is calling for. Keep the key as you
   would a password.

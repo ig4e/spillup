@@ -192,6 +192,9 @@ func needs(method, path string) (access.Capability, bool) {
 		return access.Files, true
 	case strings.HasPrefix(path, "host/clipboard"):
 		return access.Clipboard, true
+	case path == "processes/detail":
+		// A program's command line can carry its keys.
+		return access.Control, true
 	case path == "remote/open", strings.HasPrefix(path, "remote/clipboard"):
 		return access.Dashboard, true
 	case method == http.MethodGet:
