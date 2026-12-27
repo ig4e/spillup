@@ -19,11 +19,11 @@ import type { Machine, RemoteHost } from "../lib/types";
 
 interface Streaming { host: RemoteHost; machine: string; target: string | null; appId: number; title: string }
 
-/** Remote desktop to any of your machines, right here. */
+/** Remote desktop to any of your machines, right here. While it streams, the screen fills the window. */
 export function RemotePage() {
   const [streaming, setStreaming] = useState<Streaming | null>(null);
   useEffect(() => { holdPage("stream", !!streaming); return () => holdPage("stream", false); }, [streaming]);
-  if (streaming) return <RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} />;
+  if (streaming) return <><PageBar title={streaming.machine} /><RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} /></>;
   return <Desktops onStart={setStreaming} />;
 }
 
