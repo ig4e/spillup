@@ -5,6 +5,7 @@ import { ActionMenu } from "../components/Menu";
 import { MachineStrip } from "../components/activity/MachineStrip";
 import { Metrics, type Metric } from "../components/activity/Metrics";
 import { Processes } from "../components/activity/Processes";
+import { Sections } from "../components/Sections";
 import { PageBar } from "../components/PageBar";
 import { Group, GroupSkeleton, Row } from "../components/ui";
 import { api } from "../lib/api";
@@ -38,10 +39,10 @@ function MachineActivity({ machine }: { machine: Machine }) {
   const stats = useQuery(api.processesOf(target), 3000);
   const [metric, setMetric] = useState<Metric>("cpu");
   if (stats.error) return <Group><Row wrap title={`${machine.name} didn’t send its readings`} subtitle={stats.error.message} /></Group>;
-  return <>
-    <Metrics stats={stats.data} metric={metric} onPick={setMetric} />
-    <Processes stats={stats.data} machine={machine.name} target={target} metric={metric} live={!stats.refreshError} />
-  </>;
+  return <Sections page="activity" items={[
+    { id: "load", title: "Load", node: <Metrics stats={stats.data} metric={metric} onPick={setMetric} /> },
+    { id: "programs", title: "Programs", node: <Processes stats={stats.data} machine={machine.name} target={target} metric={metric} live={!stats.refreshError} /> },
+  ]} />;
 }
 
 const questions: Record<Exclude<PowerAction, "lock">, { title: (name: string) => string; body: string; confirm: string }> = {

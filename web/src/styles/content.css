@@ -76,6 +76,7 @@
 
 .round-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; outline: none }
 .round-icon svg { width: 15px; height: 15px }
+.round-icon:disabled { opacity: 0.3; pointer-events: none }
 .round-icon:hover { background: var(--fill) }
 .round-icon:focus-visible { box-shadow: 0 0 0 2px var(--accent) }
 @media (pointer: coarse) { .round-icon { width: 38px; height: 38px } }
@@ -145,6 +146,12 @@
 @media (width < 22.5rem) { .board { --cell: 152px; gap: 10px } }
 @media (min-width: 64rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)) } .widget { border-radius: 22px } }
 
+.shortcuts { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 9px; margin: -6px }
+.shortcuts button { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 9px 12px; border-radius: 17px; color: #fff; text-align: left; font-size: 13px; font-weight: 600; outline: none; transition: scale 0.2s }
+.shortcuts button:active { scale: 0.96 }
+.shortcuts button:focus-visible { box-shadow: 0 0 0 3px var(--accent) }
+.shortcuts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.shortcuts svg { width: 19px; height: 19px }
 .gauges { display: flex; flex: 1; align-items: center; justify-content: space-around; gap: 8px }
 .gauge { display: grid; min-width: 0; justify-items: center; font-variant-numeric: tabular-nums }
 .gauge > b { margin-top: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2 }

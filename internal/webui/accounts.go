@@ -9,6 +9,7 @@ import (
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/doctor"
 	"github.com/darkyeg/spinup/internal/tailnet"
+	"github.com/darkyeg/spinup/internal/wake"
 )
 
 func (s *Server) serveOverview(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +19,7 @@ func (s *Server) serveOverview(w http.ResponseWriter, r *http.Request) {
 		Settings: Settings{
 			Port: f.Config.Port, ProxyPort: f.Config.ProxyPort, FailoverAfterSeconds: f.Config.FailoverAfterSeconds,
 			AutoFailback: f.Config.AutoFailback, Library: f.Config.Library,
-			DeviceAccess: f.Config.DeviceAccess, Terminals: f.Config.Terminals,
+			DeviceAccess: f.Config.DeviceAccess, Terminals: f.Config.Terminals, Cards: wake.Cards(),
 		},
 	}
 	if f.Installed {
@@ -31,6 +32,11 @@ func (s *Server) serveOverview(w http.ResponseWriter, r *http.Request) {
 	if st, ok := s.tailnet.get(r.Context(), s.b.Tailnet); ok {
 		if f.Config.DeviceAccess {
 			o.Settings.DeviceURL = st.HTTPURL(st.Self, f.Config.UIPort)
+			name := st.SecureName()
+			o.Settings.CanSecure, o.Settings.DeviceHTTPS = name != "", name != "" && f.Config.DeviceHTTPS
+			if o.Settings.DeviceHTTPS {
+				o.Settings.DeviceURL = SecureURL(name, f.Config.UIPort)
+			}
 		}
 		if o.Hold.CanHold() {
 			o.RouterURL = st.HTTPURL(st.Self, f.Config.Port)

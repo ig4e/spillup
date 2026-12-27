@@ -1,12 +1,14 @@
 import { PageBar } from "../components/PageBar";
 import { Appearance } from "../components/Appearance";
-import { Clock, FolderGit2, Heart, Network, Server, ShieldCheck, Undo2 } from "lucide-react";
+import { Clock, FolderGit2, Heart, Lock, Network, Server, ShieldCheck, Undo2 } from "lucide-react";
 import { useOverview } from "../lib/overview";
 import { SetupPreview } from "../components/SetupPreview";
 import { QR } from "../components/QR";
 import { BrandTile } from "../components/brand";
-import { Group, GroupSkeleton, IconTile, Mono, Row, holdName, osName } from "../components/ui";
-import { useRemote } from "../lib/hooks";
+import { Group, GroupSkeleton, IconTile, Mono, Row, Toggle, holdName, osName } from "../components/ui";
+import { useConfirm } from "../components/Confirm";
+import { api, localDashboard } from "../lib/api";
+import { useAction, useRemote } from "../lib/hooks";
 
 export function SettingsPage() {
   const { data } = useOverview();
@@ -52,7 +54,9 @@ export function SettingsPage() {
 
 /** Where your phone and other devices open this dashboard. */
 function DevicesGroup() {
-  const { data, loading } = useOverview();
+  const { data, loading, reload } = useOverview();
+  const { pending, run } = useAction();
+  const { ask, dialog } = useConfirm();
   const s = data?.settings;
   if (!s) return loading ? <GroupSkeleton rows={2} /> : null;
   return (
@@ -67,7 +71,12 @@ function DevicesGroup() {
           </div>
         </div>
       ) : null}
+      {localDashboard && s.can_secure && s.device_access !== false ? <Row icon={<IconTile icon={Lock} color="green" />} title="HTTPS" busy={pending === "https"} accessory={
+        <Toggle label="HTTPS" isSelected={!!s.device_https} isDisabled={!!pending} onChange={on => on ? ask({
+          title: "Use HTTPS?", body: "Tailscale makes a certificate, which puts this machine’s name in a public list.", confirm: "Turn On", run: () => run("https", () => api.setDeviceHTTPS(true), reload),
+        }) : void run("https", () => api.setDeviceHTTPS(false), reload)} />} /> : null}
       <Row icon={<IconTile icon={ShieldCheck} color="blue" />} title="Security" value={s.device_access === false ? "Closed" : undefined} to="/security" />
+      {dialog}
     </Group>
   );
 }

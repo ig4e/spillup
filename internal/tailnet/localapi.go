@@ -25,15 +25,7 @@ var errNoLocalAPI = errors.New("Tailscale's local API isn't reachable here")
 func localStatus(ctx context.Context) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, localWithin)
 	defer cancel()
-	transport := &http.Transport{
-		DisableKeepAlives: true,
-		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dialLocal(ctx) },
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://local-tailscaled.sock/localapi/v0/status", nil)
-	if err != nil {
-		return Status{}, err
-	}
-	resp, err := (&http.Client{Transport: transport}).Do(req)
+	resp, err := askDaemon(ctx, "/localapi/v0/status")
 	if err != nil {
 		return Status{}, err
 	}
@@ -46,4 +38,16 @@ func localStatus(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	return parse(data)
+}
+
+func askDaemon(ctx context.Context, path string) (*http.Response, error) {
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dialLocal(ctx) },
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://local-tailscaled.sock"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return (&http.Client{Transport: transport}).Do(req)
 }

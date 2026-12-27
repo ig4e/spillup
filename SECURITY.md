@@ -21,6 +21,8 @@ same network, asked about once, asked about every time, or off.
   files and app data are never listed, read or written, and nothing is ever replaced.
 - A program's command line, which can carry keys, and locking, sleep, restart and shut down need the same permission as
   changes.
+- HTTPS for your devices is off until you turn it on in Settings: Tailscale's certificate puts the machine's name in
+  public certificate logs. It only adds a browser's lock; Tailscale encrypts the connection either way.
 - The browser keeps the last answers of a few pages to show them at once: names, states and counts, never a key.
 - Any machine that holds the fleet's key is trusted to say which of your devices it is calling for. Keep the key as you
   would a password.

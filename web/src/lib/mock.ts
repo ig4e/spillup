@@ -70,7 +70,7 @@ function overview(): Overview {
           may_have_led: false,
         })),
     },
-    settings: { port: 8317, proxy_port: 8327, failover_after_seconds: 180, auto_failback: true, library: "~/.spinup", device_access: true, terminals: true, device_url: "http://desktop.tail1234.ts.net:8320" },
+    settings: { port: 8317, proxy_port: 8327, failover_after_seconds: 180, auto_failback: true, library: "~/.spinup", device_access: true, terminals: true, device_url: "http://desktop.tail1234.ts.net:8320", can_secure: true, device_https: false },
     router_url: "http://desktop.tail1234.ts.net:8317",
     dashboard_url: "http://desktop.tail1234.ts.net:8317/management.html",
   };
@@ -186,9 +186,9 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       case "machines":
         return machines();
       case "machines/managed":
-        return { machines: machines().machines.filter(m => m.online && m.hold).map(m => ({
+        return { machines: [...machines().machines.filter(m => m.online && m.hold).map(m => ({
           ...m, terminals: true, is_self: m.name === (viewing ?? fleet.self),
-        })) };
+        })), { name: "nas", os: "linux", ip: "100.80.4.2", online: false, last_seen: ago(7200), yours: true, hold: "never", can_wake: true }] };
       case "doctor":
         await wait(900);
         return doctor;
@@ -336,6 +336,12 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       return { message: "Updating. spillup restarts in a minute; this page reconnects by itself." };
     case "restart":
       return { message: "Restarting spillup. This page reconnects in a few seconds." };
+    case "machines/wake":
+      await wait(600);
+      return { message: "Waking nas." };
+    case "settings/https":
+      await wait(900);
+      return { message: "Your devices use HTTPS now." };
     case "power":
       await wait(600);
       return { message: "Going to sleep." };

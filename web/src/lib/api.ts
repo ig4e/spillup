@@ -258,6 +258,8 @@ export const api = {
     if (machine) await call<Done>("POST", queryPath("access/ask", machine), { capability: "control" }, true);
     return call<ProcessDetail>("GET", queryPath("processes/detail", machine) + `?pid=${pid}`, undefined, true);
   },
+  wake: (machine: string) => call<Done>("POST", "machines/wake", { machine }, true),
+  setDeviceHTTPS: (on: boolean) => post("settings/https", { on }, true),
   power: (machine: string | null, action: PowerAction) => call<Done>("POST", queryPath("power", machine), { action }, true),
   /** Asks a program on machine (null: this one) to quit, or with force ends it. */
   endProcess: (machine: string | null, pid: number, force: boolean) =>

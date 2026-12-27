@@ -1,8 +1,9 @@
+import { Sections } from "../components/Sections";
 import { PageBar } from "../components/PageBar";
 import { BatteryOf } from "../components/Battery";
 import { Button } from "../components/Button";
 import { ActionMenu, ChoiceMenu } from "../components/Menu";
-import { Activity, AppWindow, ArrowRightLeft, Copy, Crown, FolderOpen, History, KeyRound, MonitorPlay, ShieldCheck, Smartphone, SquareTerminal, Tablet } from "lucide-react";
+import { Activity, AppWindow, ArrowRightLeft, Copy, Crown, FolderOpen, History, KeyRound, MonitorPlay, ShieldCheck, Smartphone, SquareTerminal, Sun, Tablet } from "lucide-react";
 import { useOverview } from "../lib/overview";
 import { useConfirm } from "../components/Confirm";
 import { Dot, Group, GroupSkeleton, IconTile, Problem, Row, osName } from "../components/ui";
@@ -73,17 +74,18 @@ export function MachinesPage() {
         <Problem title="Your machines didn’t answer" action={<Button variant="secondary" onPress={machines.reload}>Try Again</Button>}>{machines.error?.message ?? machines.data?.problem}</Problem>
       ) : null}
 
-      {machines.loading && !machines.data ? (
+      <Sections page="machines" items={[
+        { id: "computers", title: "Computers", node: machines.loading && !machines.data ? (
         <GroupSkeleton rows={4} />
       ) : machines.data ? (
         <Group title="Computers">
           {all.map((m) => (
-            <DeviceRow key={m.name} m={m} canManage={canManage} onMakeMain={() => makeMain(m)} onMoveHere={() => moveHere(m)} />
+            <DeviceRow key={m.name} m={m} canManage={canManage} onMakeMain={() => makeMain(m)} onMoveHere={() => moveHere(m)} onWake={() => void run("wake", () => api.wake(m.name))} />
           ))}
         </Group>
-      ) : null}
-      <Phones phones={phones} machines={all} loading={everything.loading} />
-      <Group
+      ) : null },
+        { id: "phones", title: "Phones & Tablets", node: <Phones phones={phones} machines={all} loading={everything.loading} /> },
+        { id: "accounts", title: "Accounts", node: <Group
         title="Accounts"
         footer={machines.data && overview.data && !canManage ? "Can be changed while the main machine or a standby is on." : undefined}
       >
@@ -94,18 +96,18 @@ export function MachinesPage() {
             onChange={name => { const m = holders.find(h => h.name === name); if (m) makeMain(m); }} /> : undefined}
           busy={machines.loading}
         />
-      </Group>
-
-      <Group>
+      </Group> },
+        { id: "more", title: "Activity and History", node: <Group>
         <Row icon={<IconTile icon={Activity} color="teal" />} title="Activity" to="/activity" />
         <Row icon={<IconTile icon={History} color="indigo" />} title="History" to="/history" />
-      </Group>
+      </Group> },
+      ]} />
       {dialog}
     </>
   );
 }
 
-function DeviceRow({ m, canManage, onMakeMain, onMoveHere }: { m: Machine; canManage: boolean; onMakeMain: () => void; onMoveHere: () => void }) {
+function DeviceRow({ m, canManage, onMakeMain, onMoveHere, onWake }: { m: Machine; canManage: boolean; onWake: () => void; onMakeMain: () => void; onMoveHere: () => void }) {
   const canHold = m.hold === "hub" || m.hold === "standby";
   const on = m.online && !m.expired;
   const status = m.expired ? "Login expired" : m.online ? "Online" : `Seen ${relative(m.last_seen)}`;
@@ -123,6 +125,7 @@ function DeviceRow({ m, canManage, onMakeMain, onMoveHere }: { m: Machine; canMa
         on && { id: "files", label: "Files", icon: <FolderOpen />, onSelect: () => navigate(`/files?on=${at}`) },
         on && { id: "home", label: "Its Home Page", icon: <AppWindow />, onSelect: () => show("/") },
         on && { id: "security", label: "Security", icon: <ShieldCheck />, onSelect: () => show("/security") },
+        !!m.can_wake && { id: "wake", label: "Wake", icon: <Sun />, onSelect: onWake },
         !!m.ip && { id: "copy", label: "Copy Address", icon: <Copy />, onSelect: () => void copyText(m.ip!).then(ok => ok && toast.success(`Copied ${m.ip}.`)) },
         !!m.expired && { id: "login", label: "Renew Tailscale Login", icon: <KeyRound />, onSelect: () => window.open(`https://login.tailscale.com/admin/machines/${m.ip}`, "_blank", "noopener") },
         canManage && canHold && m.hold !== "hub" && { id: "main", label: "Make Main Machine", icon: <Crown />, onSelect: onMakeMain },

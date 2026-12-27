@@ -1,3 +1,4 @@
+import { Sections } from "../components/Sections";
 import { PageBar } from "../components/PageBar";
 import { LoadingRow } from "../components/Progress";
 import { AppWindow, ExternalLink, KeyRound, LifeBuoy, RotateCw, Server, Terminal, Users } from "lucide-react";
@@ -65,7 +66,8 @@ export function AccountsPage() {
     <>
       <PageBar title="Accounts" />
 
-      <Group footer={overview.refreshError ? "Showing the last account status." : undefined}>
+      <Sections page="accounts" items={[
+        { id: "holder", title: "Held By", node: <Group footer={overview.refreshError ? "Showing the last account status." : undefined}>
         <Row
           icon={<IconTile icon={KeyRound} color={leader ? "green" : "orange"} />}
           title="Held by"
@@ -77,11 +79,9 @@ export function AccountsPage() {
           }
         />
         <Row icon={<IconTile icon={Server} color="blue" />} title="Address" value={data?.router_url ? <Mono copy>{data.router_url}</Mono> : "Unavailable"} />
-      </Group>
-
-      {data?.installed ? <SharedQuotas /> : null}
-
-      <Group
+      </Group> },
+        { id: "quotas", title: "Quotas & Credits", node: data?.installed ? <SharedQuotas /> : null },
+        { id: "keep", title: "Keep Logins On", node: <Group
         title="Keep Logins On"
       >
         <Choice
@@ -116,15 +116,13 @@ export function AccountsPage() {
             })
           }
         />
-      </Group>
-
-      <Group title="Your Apps">
+      </Group> },
+        { id: "apps", title: "Your Apps", node: <Group title="Your Apps">
         {apps.loading ? <LoadingRow>Reading installed apps…</LoadingRow> : hintsFor(apps.data, data).map((h) => (
           <Row key={h.app} icon={<BrandTile brand={h.brand} icon={AppWindow} color="gray" />} wrap title={h.app} subtitle={<><span className="whitespace-normal">{h.text}</span>{h.code ? <span className="mt-1 block"><Mono copy>{h.code}</Mono></span> : null}</>} />
         ))}
-      </Group>
-
-      {holds ? (
+      </Group> },
+        { id: "logins", title: "Logins", node: holds ? (
         <Group
           title="Logins"
           footer={
@@ -165,9 +163,8 @@ export function AccountsPage() {
         <Group title="Logins" >
           <Row icon={<IconTile icon={KeyRound} color="gray" />} title="Kept on the main machine and standbys" />
         </Group>
-      )}
-
-      {holds ? (
+      ) },
+        holds && { id: "proxy", title: "CLIProxyAPI", node: holds ? (
         <Group title="CLIProxyAPI on This Machine">
           <Row
             icon={<IconTile icon={Terminal} color="graphite" />}
@@ -176,13 +173,13 @@ export function AccountsPage() {
           />
           {data.can_manage && s?.leading ? <Row icon={<IconTile icon={RotateCw} color="blue" />} title="Restart CLIProxyAPI…" tone="accent" onPress={overview.refreshError ? undefined : restart} /> : null}
         </Group>
-      ) : null}
-
-      {holds && data?.can_manage && !s?.leading ? (
+      ) : null },
+        holds && data.can_manage && !s?.leading && { id: "takeover", title: "Take Over", node: holds && data?.can_manage && !s?.leading ? (
         <Group>
           <Row icon={<IconTile icon={LifeBuoy} color="red" />} title="Take Over Accounts Here…" tone="danger" onPress={overview.refreshError ? undefined : takeover} />
         </Group>
-      ) : null}
+      ) : null },
+      ]} />
       {dialog}
     </>
   );

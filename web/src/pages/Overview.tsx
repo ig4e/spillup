@@ -6,10 +6,11 @@ import { useState } from "react";
 import { useOverview } from "../lib/overview";
 import { Choice, Group, GroupSkeleton, IconTile, Problem } from "../components/ui";
 import { Board, BoardActions, useBoard, type Widget } from "../components/Board";
-import { AccountsWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ToolsWidget, UsageWidget } from "../components/widgets";
+import { AccountsWidget, BatteriesWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ShortcutsWidget, ToolsWidget, UsageWidget } from "../components/widgets";
 import { TaskLog } from "../components/TaskProgress";
 import { api } from "../lib/api";
 import type { Placed } from "../lib/board";
+import { targetOf, useOnlineMachines } from "../lib/fleet";
 import { useTaskProgress } from "../lib/hooks";
 import type { Overview } from "../lib/types";
 
@@ -27,6 +28,7 @@ const original: Placed[] = [
 
 /** Your fleet at a glance: widgets you arrange yourself. */
 function Home({ host }: { host: Overview }) {
+  const { machines } = useOnlineMachines();
   const widgets: Widget[] = [
     { id: "accounts", title: "Accounts", sizes: ["s"], to: "/accounts", render: () => <AccountsWidget host={host} /> },
     { id: "checks", title: "Doctor", sizes: ["s", "m"], to: "/doctor", render: size => <ChecksWidget size={size} /> },
@@ -36,6 +38,9 @@ function Home({ host }: { host: Overview }) {
     { id: "limits", title: "Limits", sizes: ["m", "l"], to: "/accounts", render: size => <LimitsWidget size={size} /> },
     { id: "links", title: "T3 Code Links", sizes: ["m", "l"], to: "/t3", render: size => <LinksWidget size={size} /> },
     { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], to: "/files", render: size => <DownloadsWidget size={size} /> },
+    { id: "batteries", title: "Batteries", sizes: ["m"], to: "/activity", render: () => <BatteriesWidget /> },
+    { id: "shortcuts", title: "Shortcuts", sizes: ["m"], render: () => <ShortcutsWidget /> },
+    ...machines.map((m): Widget => ({ id: `load:${m.name}`, title: `Load of ${m.name}`, sizes: ["m", "l"], to: "/activity", render: size => <LoadWidget name={m.name} size={size} target={targetOf(m)} /> })),
     { id: "tools", title: "Most Used Tools", sizes: ["m", "l"], to: "/usage", render: size => <ToolsWidget size={size} /> },
   ];
   const board = useBoard("home", widgets, original);

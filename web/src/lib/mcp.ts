@@ -1,6 +1,6 @@
 import { call, read, type DashboardRead } from "./api";
 
-export type MCPTarget = "claude" | "codex";
+export type MCPTarget = "claude" | "codex" | "cursor" | "copilot" | "gemini" | "opencode";
 
 export type Sharing = "local" | "shared";
 export type SharingAction = "detach" | "publish" | "follow" | "unpublish";
@@ -38,7 +38,7 @@ const revisions = new Map<string, string>();
 const demoKeys = new Map<string, Set<string>>();
 const live = read<MCPState>("mcp", true);
 const sample = async (): Promise<MCPState> => ({
-  availableTargets: ["claude", "codex"],
+  availableTargets: ["claude", "codex", "cursor", "opencode"],
   servers: Array.from(demoServers.values(), s => structuredClone(s)),
 });
 
@@ -67,8 +67,7 @@ export async function removeServer(name: string) {
   if (server?.enabled.length) throw new Error("Disable each client first.");
   if (server?.sharing === "local" && sharedCopies.has(name)) await saveServer(sharedCopies.get(name)!);
   else { sharedCopies.delete(name); demoServers.delete(name); }
-  approved.delete(name + "/claude");
-  approved.delete(name + "/codex");
+  for (const key of approved.keys()) if (key.startsWith(name + "/")) approved.delete(key);
 }
 
 export async function setServerSharing(server: MCPServer, action: SharingAction) {

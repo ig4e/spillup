@@ -68,6 +68,9 @@ type Config struct {
 	// DeviceAccess also serves the dashboard on the Tailscale address, at UIPort, to devices signed in to
 	// your own Tailscale account, such as your phone.
 	DeviceAccess bool `json:"device_access"`
+	// DeviceHTTPS serves that dashboard with a certificate from Tailscale too, which puts this machine's name in
+	// public certificate logs.
+	DeviceHTTPS bool `json:"device_https,omitempty"`
 	// Terminals lets the dashboard, here or on your other devices, open a shell on this machine.
 	Terminals bool `json:"terminals"`
 	// Access is how each thing your other devices can do here is allowed; read it through AccessPolicy.

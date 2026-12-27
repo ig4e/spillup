@@ -80,7 +80,7 @@ type mcpSharingCmd struct {
 }
 type mcpAgentArgs struct {
 	Name   string `arg:""`
-	Target string `arg:"" enum:"claude,codex"`
+	Target string `arg:"" enum:"claude,codex,cursor,copilot,gemini,opencode"`
 }
 type mcpEnableCmd mcpAgentArgs
 type mcpDisableCmd mcpAgentArgs

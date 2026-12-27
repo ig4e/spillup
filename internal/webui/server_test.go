@@ -284,3 +284,7 @@ func TestDashboardRejectsAnotherMutationWhileBusy(t *testing.T) {
 }
 
 func (*fakeBackend) Power(context.Context, power.Action) error { return nil }
+
+func (*fakeBackend) SetDeviceHTTPS(context.Context, bool) error { return nil }
+func (*fakeBackend) Wake(context.Context, string, string) error { return nil }
+func (*fakeBackend) WakeCall([]string) error                    { return nil }

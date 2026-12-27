@@ -1,3 +1,4 @@
+import { Sections } from "../components/Sections";
 import { PageBar } from "../components/PageBar";
 import { Bot, Laptop, Link2, LogOut, MonitorPlay, Power, RefreshCw, Share2, Smartphone, Tablet, Unlink, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -46,16 +47,19 @@ export function T3Page() {
       <PageBar title="T3 Code" actions={<Button isDisabled={!linkable.length} icon={<Smartphone />} onPress={() => setLinking(true)}>Link a Phone</Button>} />
       <LinkPhone open={linking && linkable.length > 0} machines={linkable} onClose={() => { setLinking(false); void reload(); }} onLinked={() => void links.reload()} />
 
-      <Group title="Links" footer={ending.length ? "Open T3 Code on a device to renew its link." : undefined}>
-        {known.length ? <LinkTree rows={known} /> : reading ? <LoadingRow>Asking every machine who is linked…</LoadingRow> : <Row title="No links yet" />}
-        <Row icon={<IconTile icon={Link2} color="blue" />} title="Link All Machines" tone="accent" busy={pending === "sync"}
-          onPress={pending ? undefined : () => run("sync", api.t3Sync, reload)} />
-      </Group>
-
-      {fleet.loading ? <GroupSkeleton rows={3} /> : states.rows.map((row, i) => (
-        <MachineGroup key={row.machine.name} state={row} links={links.rows[i]} reload={reload}
-          confirmStop={(title, body, confirm, change) => ask({ title, body, confirm, run: change })} />
-      ))}
+      <Sections page="t3" items={[
+        { id: "links", title: "Links", node: (
+          <Group title="Links" footer={ending.length ? "Open T3 Code on a device to renew its link." : undefined}>
+            {known.length ? <LinkTree rows={known} /> : reading ? <LoadingRow>Asking every machine who is linked…</LoadingRow> : <Row title="No links yet" />}
+            <Row icon={<IconTile icon={Link2} color="blue" />} title="Link All Machines" tone="accent" busy={pending === "sync"}
+              onPress={pending ? undefined : () => run("sync", api.t3Sync, reload)} />
+          </Group>
+        ) },
+        ...states.rows.map((row, i) => ({ id: `on:${row.machine.name}`, title: row.machine.name, node: (
+          <MachineGroup state={row} links={links.rows[i]} reload={reload} confirmStop={(title, body, confirm, change) => ask({ title, body, confirm, run: change })} />
+        ) })),
+      ]} />
+      {fleet.loading ? <GroupSkeleton rows={3} /> : null}
       {dialog}
     </>
   );

@@ -65,6 +65,8 @@ Turn them on **once per tailnet**, by its owner: https://login.tailscale.com/adm
 
 Certificates are issued for the full MagicDNS name only (`<name>.<tailnet>.ts.net`), never for the short name. Everything spinup does between machines stays plain HTTP on port 8317 (`http://<name>:8317`) and is unaffected. Tailscale Serve uses these certificates for optional HTTPS access. Spillup can link T3 agents directly over MagicDNS.
 
+With them on, **Settings → HTTPS** in a machine's own dashboard serves your phone a secure address too. The plain address keeps working and sends pages on to the secure one.
+
 Done when: `spinup doctor` no longer warns about HTTPS certificates, and `tailscale status --json` lists the machine under `CertDomains`.
 
 ## 7. T3 Code

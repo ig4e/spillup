@@ -83,7 +83,7 @@ func (s *Server) serveRemoteWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && r.Header.Get("Origin") != "http://"+r.Host {
+	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && r.Header.Get("Origin") != ownOrigin(r) {
 		writeError(w, http.StatusForbidden, "the stream must open from this dashboard")
 		return
 	}

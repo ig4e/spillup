@@ -1,4 +1,4 @@
-import { BatteryMedium, Bot, Check, Cpu, Download, FolderOpen, HardDrive, MemoryStick, MonitorPlay, Smartphone, SquareTerminal, TriangleAlert, Wrench, Zap } from "lucide-react";
+import { BatteryMedium, Bot, Check, Cpu, Download, FolderOpen, HardDrive, Laptop, MemoryStick, MonitorPlay, Smartphone, SquareTerminal, TriangleAlert, Wrench, Zap } from "lucide-react";
 import { memo, type ReactNode } from "react";
 import { api } from "../lib/api";
 import type { Size } from "../lib/board";
@@ -68,14 +68,16 @@ export const ChecksWidget = memo(function ChecksWidget({ size }: { size: Size })
   );
 });
 
-export const LoadWidget = memo(function LoadWidget({ name, size }: { name: string; size: Size }) {
-  const { data } = useMachineStats(useRemote());
+/** One machine's load; without a `target`, the one the page is about. */
+export const LoadWidget = memo(function LoadWidget({ name, size, target }: { name: string; size: Size; target?: string | null }) {
+  const shown = useRemote();
+  const { data } = useMachineStats(target === undefined ? shown : target);
   const now = data?.now, specs = data?.specs;
   const part = (used?: number, of?: number) => used !== undefined && of ? used / of : undefined;
   const cpu = now ? now.cpu / 100 : undefined, memory = part(now?.mem_used, specs?.mem_total), disk = part(now?.disk_used, specs?.disk_total);
   const ring = (label: string, icon: ReactNode, value?: number) => <Gauge name={label} icon={icon} value={value} color={levelColor(value ?? 0)} size={size === "l" ? 68 : 60} />;
   const gauges = <div className="gauges">{ring("CPU", <Cpu aria-hidden />, cpu)}{ring("Memory", <MemoryStick aria-hidden />, memory)}{ring("Disk", <HardDrive aria-hidden />, disk)}{data?.battery ? <Gauge name={data.battery.charging ? "Charging" : "Battery"} icon={data.battery.charging ? <Zap aria-hidden /> : <BatteryMedium aria-hidden />} value={data.battery.percent / 100} color={data.battery.percent <= 20 && !data.battery.charging ? "var(--danger)" : "var(--success)"} size={size === "l" ? 68 : 60} /> : null}</div>;
-  if (size !== "l") return gauges;
+  if (size !== "l") return target === undefined ? gauges : <><WidgetHead>{name}</WidgetHead>{gauges}</>;
   const history = data?.history ?? [];
   return <>
     <WidgetHead detail={now?.temp ? `${Math.round(now.temp)} °C` : specs ? `${specs.cores} cores` : undefined}>{name}</WidgetHead>
@@ -138,9 +140,11 @@ export const LinksWidget = memo(function LinksWidget({ size }: { size: Size }) {
   const links = useFleet(fleet.machines, api.t3LinksOf, 60_000);
   const known = links.rows.filter(r => r.data);
   const ends = known.flatMap(r => [
-    ...r.data!.clients.filter(c => c.kind !== "agents").map(c => ({ name: `${c.device ?? c.label ?? "A device"} on ${r.machine.name}`, expires: c.expires, icon: Smartphone })),
+    ...r.data!.clients.filter(c => c.kind !== "agents").map(c => ({ name: `${c.device ?? c.label ?? "A device"} on ${r.machine.name}`, expires: c.expires, icon: c.kind === "desktop" ? Laptop : Smartphone })),
     ...r.data!.links.map(l => ({ name: `${r.machine.name} to ${l.device ?? l.label}`, expires: l.expires, icon: Bot })),
-  ]).sort((a, b) => a.expires.localeCompare(b.expires)).slice(0, lines[size]);
+  ]).sort((a, b) => b.expires.localeCompare(a.expires))
+    // A device that signed in twice is as good as its longest sign-in.
+    .filter((e, i, all) => all.findIndex(x => x.name === e.name) === i).reverse().slice(0, lines[size]);
   return <>
     <WidgetHead detail="Ends in">T3 Code Links</WidgetHead>
     {ends.length ? <ul className="widget-list">{ends.map(e => {
@@ -162,4 +166,28 @@ export const DownloadsWidget = memo(function DownloadsWidget({ size }: { size: S
         <a className="round-icon" aria-label={`Download ${f.name}`} href={api.downloadURL(targetOf(f.machine), `Downloads/${f.name}`)} download={f.name}><Download className="!text-accent" /></a></li>
     ))}</ul> : lists.rows.some(r => r.loading) || fleet.loading ? <Waiting>Looking on your machines…</Waiting> : <Quiet>Nothing in Downloads</Quiet>}
   </>;
+});
+
+/** Every machine that has a battery, as Apple's own Batteries widget. */
+export const BatteriesWidget = memo(function BatteriesWidget() {
+  const fleet = useOnlineMachines();
+  const stats = useFleet(fleet.machines, api.statsOf, 20_000);
+  const found = stats.rows.flatMap(r => r.data?.battery ? [{ machine: r.machine, battery: r.data.battery }] : []).slice(0, 4);
+  if (found.length) return <div className="gauges">{found.map(({ machine, battery }) => (
+    <Gauge key={machine.name} name={machine.name} value={battery.percent / 100} color={battery.percent <= 20 && !battery.charging ? "var(--danger)" : "var(--success)"}
+      icon={battery.charging ? <Zap aria-hidden /> : <Laptop aria-hidden />} />
+  ))}</div>;
+  return <><WidgetHead>Batteries</WidgetHead>{fleet.loading || stats.rows.some(r => r.loading) ? <Waiting>Asking your machines…</Waiting> : <Quiet>No machine has one</Quiet>}</>;
+});
+
+/** Four presses away from nothing: the screen, a terminal and the files of the first machine that isn't this one, and a phone to link. */
+export const ShortcutsWidget = memo(function ShortcutsWidget() {
+  const { machines } = useOnlineMachines();
+  const other = machines.find(m => !m.is_self) ?? machines[0];
+  const at = other ? `?on=${encodeURIComponent(other.name)}` : "";
+  const all = [
+    { name: other && !other.is_self ? other.name : "Desktop", icon: MonitorPlay, color: "#5e5ce6", to: `/desktop${at}` }, { name: "Terminal", icon: SquareTerminal, color: "#48484a", to: `/terminal${at}` },
+    { name: "Files", icon: FolderOpen, color: "#0a84ff", to: `/files${at}` }, { name: "Link a Phone", icon: Smartphone, color: "#28a745", to: "/t3?link=1" },
+  ];
+  return <div className="shortcuts">{all.map(s => <button key={s.to} type="button" style={{ background: s.color }} onClick={() => navigate(s.to)}><s.icon aria-hidden /><span>{s.name}</span></button>)}</div>;
 });

@@ -141,6 +141,8 @@ export interface Overview {
     device_access?: boolean;
     terminals?: boolean;
     device_url?: string;
+  device_https?: boolean;
+  can_secure?: boolean;
   };
   router_url: string;
   dashboard_url?: string;
@@ -162,6 +164,8 @@ export interface Machine {
   hold?: Hold;
   state?: PeerState;
   leading?: boolean;
+  /** It is off, and another machine can wake it. */
+  can_wake?: boolean;
 }
 
 export interface Machines {

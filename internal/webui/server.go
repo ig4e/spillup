@@ -98,6 +98,8 @@ type Backend interface {
 	// SetAccess lets your devices open this dashboard over Tailscale, and the dashboard open terminals here.
 	SetAccess(devices, terminals bool) error
 	SetAccessPolicy(access.Policy) error
+	// SetDeviceHTTPS serves your devices with a certificate from Tailscale, once it has made one.
+	SetDeviceHTTPS(ctx context.Context, on bool) error
 	UpdateSystem(actionID string) error
 	// RestartService restarts the accounts service and the dashboard it hosts.
 	RestartService() error
@@ -126,6 +128,9 @@ type Backend interface {
 
 	// Power locks this machine's screen, puts it to sleep, restarts it or shuts it down.
 	Power(context.Context, power.Action) error
+	// Wake wakes another machine for device; WakeCall sends the call on this machine's networks.
+	Wake(ctx context.Context, device, machine string) error
+	WakeCall(cards []string) error
 
 	// Panel is the CLIProxyAPI behind a Management Center view: "shared" (holders only) or "own".
 	Panel(target string) (Panel, error)
@@ -196,6 +201,7 @@ var localOnly = map[string]bool{
 	"POST update/system":   true,
 	"POST ssh/enable":      true,
 	"POST settings/access": true,
+	"POST settings/https":  true,
 	"POST access":          true,
 	"POST access/answer":   true,
 	"POST access/forget":   true,
@@ -295,6 +301,10 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	change("processes/end", s.serveEndProcess)
 	read("processes/detail", s.serveProcess)
 	change("power", s.servePower)
+	change("machines/wake", s.serveWake)
+	if from == bridged {
+		change("machines/wake-call", s.serveWakeCall)
+	}
 	read("activity", s.serveActivity)
 	read("activity/jobs", s.serveJobs)
 	read("machines/history", s.serveHealthTimeline)
@@ -321,6 +331,7 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	change("update/rollout", s.serveRollout)
 	change("update/auto", s.serveAutoUpdate)
 	change("settings/access", s.serveAccess)
+	change("settings/https", s.serveDeviceHTTPS)
 	s.accessRoutes(from, route)
 	s.fileRoutes(mux, from, route)
 	change("update/system", s.serveUpdateSystem)

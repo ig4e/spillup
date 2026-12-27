@@ -88,11 +88,19 @@ func loopbackHost(hostport string) bool {
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if isPanelAPI(r.URL.Path) || isRemoteWeb(r.URL.Path) || isUpload(r.URL.Path) {
-		return origin == "http://"+r.Host
+		return origin == ownOrigin(r)
 	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		return false
 	}
-	return origin == "" || origin == "http://"+r.Host
+	return origin == "" || origin == ownOrigin(r)
+}
+
+// ownOrigin is what a browser calls the address this request came to.
+func ownOrigin(r *http.Request) string {
+	if r.TLS != nil {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
 }

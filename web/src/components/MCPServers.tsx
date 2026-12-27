@@ -14,9 +14,9 @@ import {
   type MCPDefinition, type MCPServer, type MCPTarget, type Sharing, type SharingAction,
 } from "../lib/mcp";
 
-const clientNames: Record<MCPTarget, string> = { claude: "Claude Code", codex: "Codex" };
+const clientNames: Record<MCPTarget, string> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", copilot: "GitHub Copilot", gemini: "Gemini CLI", opencode: "OpenCode" };
 const sharingLabels: Record<SharingAction, string> = { detach: "Keep local copy", publish: "Publish local copy", follow: "Use shared copy", unpublish: "Withdraw shared definition" };
-const clients: MCPTarget[] = ["claude", "codex"];
+const clients = Object.keys(clientNames) as MCPTarget[];
 const control = "field mt-1 w-full min-w-0";
 const problemText = "break-words text-sm text-danger";
 /** What a server is, in a few words: its package or its host, not the whole command. */
@@ -100,7 +100,7 @@ function LocalServers() {
             ]} />} />
           {missing.length ? <Row icon={<IconTile icon={KeyRound} color="orange" />} title={`Needs ${missing.join(" and ")}`}
             accessory={<Button onPress={() => open({ kind: "key", server, key: missing[0] })}>Add</Button>} /> : null}
-          {clients.map(target => {
+          {clients.filter(target => installed.includes(target) || server.enabled?.includes(target)).map(target => {
             const enabled = server.enabled?.includes(target) ?? false;
             const available = installed.includes(target);
             const changed = enabled && (server.changedTargets?.includes(target) ?? server.changed);

@@ -1,8 +1,10 @@
 # MCP servers
 
-Open **MCP Servers** on the machine where you want to configure Claude Code or Codex. Add a stdio command or an HTTPS server, then enable it for each agent that should use it. Both clients register the server under `spillup-<name>`. Enabling a command lets the agent run it under your user account. Review the command and arguments first.
+Open **MCP Servers** on the machine where you want to configure Claude Code, Codex, Cursor, GitHub Copilot (VS Code reads the same file), Gemini CLI or OpenCode; it lists the ones installed there. Add a stdio command or an HTTPS server, then enable it for each agent that should use it. Both clients register the server under `spillup-<name>`. Enabling a command lets the agent run it under your user account. Review the command and arguments first.
 
 ## Choose what travels
+
+Claude Code and Codex are changed through their own commands. For the others spillup edits its own `spillup-<name>` entry in the tool's user settings file, keeps comments, order and every other entry, and first saves a copy next to it. An entry you edited by hand is left alone.
 
 New MCP definitions start local. **Publish local copy** shares the executable name and arguments or HTTPS URL, along with the names of any required environment variables. Use **Keep local copy** to pause updates for one server on this machine. Other machines keep their shared version. You can publish your edits or switch back to the current shared definition later. **Withdraw shared definition** keeps a local copy and removes the definition from future fleet snapshots.
 

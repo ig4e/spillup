@@ -80,6 +80,7 @@ type dashboardPeer struct {
 	hold      config.Hold
 	leading   bool
 	terminals bool
+	cards     []string
 }
 
 var dashboardNetwork discoveryCache[string, tailnet.Status]
@@ -124,14 +125,17 @@ func lookupDashboard(ctx context.Context, st tailnet.Status, node tailnet.Node, 
 				Hold    config.Hold
 				Leading bool
 			}
-			Settings struct{ Terminals bool }
+			Settings struct {
+				Terminals bool
+				Cards     []string
+			}
 		}
 		client := api.Client{HTTP: directMachineClient, APIKey: key, MaxResponseBytes: 1 << 20}
 		if err := client.Get(ctx, base+webui.BridgePrefix+"/api/overview", &overview); err != nil || !overview.Installed || overview.Name != node.Name || overview.Service == nil || overview.Service.Name != node.Name || !reportedVersion.MatchString(overview.Service.Version) {
 			return dashboardPeer{}, errors.New("the verified service did not return its dashboard capabilities")
 		}
 		address, err := url.Parse(base)
-		return dashboardPeer{address, overview.Service.Hold, overview.Service.Leading, overview.Settings.Terminals}, err
+		return dashboardPeer{address, overview.Service.Hold, overview.Service.Leading, overview.Settings.Terminals, overview.Settings.Cards}, err
 	})
 }
 
@@ -175,7 +179,9 @@ func (cliBackend) ManagedMachines(ctx context.Context) ([]webui.ManagedMachine, 
 
 func discoverDashboards(ctx context.Context, cfg config.Config, key string, st tailnet.Status) ([]webui.ManagedMachine, error) {
 	nodes := st.Machines()
+	known := remembered.all()
 	rows := make([]webui.ManagedMachine, len(nodes))
+	cards := make([][]string, len(nodes))
 	nameCounts := make(map[string]int, len(nodes))
 	for _, node := range nodes {
 		nameCounts[node.Name]++
@@ -197,9 +203,18 @@ func discoverDashboards(ctx context.Context, cfg config.Config, key string, st t
 				}
 				peer, err := lookupDashboard(ctx, st, n, cfg.Port, key)
 				if err != nil {
+					// One that is off stays in the list, so it can be woken.
+					if before, ours := known[n.Name]; ours && !n.Online && m.Yours {
+						m.Hold = before.Hold
+						if !n.LastSeen.IsZero() {
+							m.LastSeen = &n.LastSeen
+						}
+						rows[i] = webui.ManagedMachine{Machine: m, CanWake: len(before.Cards) > 0}
+					}
 					continue
 				}
 				m.Hold, m.Leading = peer.hold, peer.leading
+				cards[i] = peer.cards
 				rows[i] = webui.ManagedMachine{Machine: m, Terminals: peer.terminals}
 			}
 		})
@@ -217,5 +232,12 @@ send:
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	seen := map[string]knownMachine{}
+	for i, row := range rows {
+		if row.Online && !row.IsSelf && row.Name != "" {
+			seen[row.Name] = knownMachine{Hold: row.Hold, Cards: cards[i]}
+		}
+	}
+	remembered.keep(seen)
 	return slices.DeleteFunc(rows, func(row webui.ManagedMachine) bool { return row.Name == "" }), nil
 }
