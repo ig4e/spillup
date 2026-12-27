@@ -1,52 +1,44 @@
-import { Alert } from "@heroui/react";
-import { ExternalLink, Globe, KeyRound, Network, RefreshCw, SquareTerminal, Waypoints } from "lucide-react";
-import { useOverview } from "../App";
-import { Dot, Group, GroupSkeleton, IconTile, LargeTitle, Mono, Row, Toggle, osName } from "../components/ui";
+import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
+import { ExternalLink, Globe, KeyRound, Network, Waypoints } from "lucide-react";
+import { useOverview } from "../lib/overview";
+import { Button } from "../components/Button";
+import { Dot, Group, GroupSkeleton, IconTile, Mono, Problem, Row, osName } from "../components/ui";
 import { BrandTile, OsTile } from "../components/brand";
-import { TaskLog } from "../components/TaskProgress";
 import { Scan } from "../components/Scan";
 import { api } from "../lib/api";
 import { relative } from "../lib/format";
-import { useAction, useQuery, useRemote, useTaskProgress } from "../lib/hooks";
+import { useQuery } from "../lib/hooks";
 
 export function TailscalePage() {
   const { data } = useOverview();
   const machines = useQuery(api.machines, 10000);
   const all = machines.data?.machines ?? [];
   const self = all.find((m) => m.is_self);
-  const expiring = all.filter((m) => m.key_expiry && new Date(m.key_expiry).getTime() - Date.now() < 14 * 86400_000);
+  const expiring = all.filter((m) => m.key_expiry && new Date(m.key_expiry).getTime() - Date.now() < 21 * 86400_000);
 
   return (
     <>
-      <LargeTitle title="Tailscale" />
+      <PageBar title="Network" />
       {machines.error || machines.data?.problem ? (
-        <Alert status="danger" className="mb-6">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Tailscale didn’t answer</Alert.Title>
-            <Alert.Description>{machines.error?.message ?? machines.data?.problem}</Alert.Description>
-          </Alert.Content>
-        </Alert>
+        <Problem title="Tailscale didn’t answer" action={<Button variant="secondary" onPress={machines.reload}>Try Again</Button>}>{machines.error?.message ?? machines.data?.problem}</Problem>
       ) : null}
       {machines.loading ? (
         <GroupSkeleton rows={3} />
       ) : machines.data ? (
-        <>
-          <Group footer={machines.refreshError ? "Showing the last available network status." : undefined}>
+        <Sections page="network" items={[
+          { id: "here", title: "This Machine", node: <Group footer={machines.refreshError ? "Showing the last available network status." : undefined}>
             <Row icon={<BrandTile brand="tailscale" icon={Waypoints} />} title="This machine" value={<span className="flex items-center gap-1.5"><Dot tone={self?.online ? "success" : "danger"} /> {self?.name ?? data?.name ?? "—"}</span>} />
             <Row icon={<IconTile icon={Globe} color="blue" />} title="Address" value={self?.ip ? <Mono copy>{self.ip}</Mono> : <span className="text-muted">—</span>} />
-            {self?.dns_name ? <Row icon={<IconTile icon={Network} color="teal" />} title="Name on the tailnet" value={<Mono copy>{self.dns_name}</Mono>} /> : null}
+            {self?.dns_name ? <Row icon={<IconTile icon={Network} color="teal" />} title="Name" value={<Mono copy>{self.dns_name}</Mono>} /> : null}
             <Row icon={<IconTile icon={ExternalLink} color="gray" />} title="Admin Console" tone="accent" onPress={() => window.open("https://login.tailscale.com/admin/machines", "_blank", "noopener")} />
-          </Group>
-          <SSHGroup />
-          {expiring.length ? (
-            <Group title="Keys Expiring Soon" footer="A machine whose key expires drops off the tailnet until someone signs in on it. Disable key expiry for your own machines in the admin console.">
+          </Group> },
+          expiring.length > 0 && { id: "expiring", title: "Logins Ending Soon", urgent: true, node: <Group title="Logins Ending Soon">
               {expiring.map((m) => (
-                <Row key={m.name} icon={<IconTile icon={KeyRound} color="orange" />} title={m.name} value={`expires ${relative(m.key_expiry)}`} />
+                <Row key={m.name} icon={<IconTile icon={KeyRound} color="orange" />} title={m.name} value={`expires ${relative(m.key_expiry)}`} accessory={<Button variant="secondary" onPress={() => window.open(`https://login.tailscale.com/admin/machines/${m.ip}`, "_blank", "noopener")}>Turn Off Expiry</Button>} />
               ))}
-            </Group>
-          ) : null}
-          <Group title="Devices" footer={`${all.filter((m) => m.online).length} of ${all.length} online. spillup reads this list from Tailscale; there's nothing to keep up to date.`}>
+            </Group> },
+          { id: "devices", title: "Devices", node: <Group title="Devices" footer={`${all.filter((m) => m.online).length} of ${all.length} online`}>
             {all.map((m) => {
               return (
                 <Row
@@ -54,79 +46,13 @@ export function TailscalePage() {
                   icon={<OsTile os={m.os} dim={!m.online} />}
                   title={m.name}
                   subtitle={`${osName(m.os)} · ${m.ip ?? "—"}`}
-                  value={<span className="flex items-center gap-1.5"><Dot tone={m.expired ? "danger" : m.online ? "success" : "muted"} /> {m.expired ? "Key expired" : m.online ? "Online" : `Seen ${relative(m.last_seen)}`}</span>}
+                  value={<span className="flex items-center gap-1.5"><Dot tone={m.expired ? "danger" : m.online ? "success" : "muted"} /> {m.expired ? "Key expired" : m.online ? "Online" : relative(m.last_seen)}</span>}
                 />
               );
             })}
-          </Group>
-          <Scan />
-        </>
-      ) : null}
-    </>
-  );
-}
-
-/** SSH between your machines: this one's server, and `ssh <name>` for every other. */
-function SSHGroup() {
-  const ssh = useQuery(api.ssh, 30000);
-  const remote = useRemote();
-  const { pending, run } = useAction();
-  const { progress, setProgress, connectionError } = useTaskProgress("ssh");
-  const task = !!progress;
-  const st = ssh.data;
-  if (!st) return ssh.loading ? <GroupSkeleton rows={2} /> : null;
-  const server = st.server === "tailscale" ? "Tailscale SSH" : "OpenSSH Server";
-  const how =
-    st.server === "tailscale"
-      ? "Tailscale SSH signs you in with your Tailscale account: no keys or passwords."
-      : "Windows' own SSH server, let in through the firewall from your tailnet only; your machines' keys sign you in.";
-  return (
-    <>
-      <Group
-        title="SSH"
-        footer={`${how} spillup names every machine in ~/.ssh/config, so \`ssh <name>\` works from any of them, at home or away.${st.problem ? ` ${st.problem}` : ""}`}
-      >
-        <Row
-          icon={<IconTile icon={SquareTerminal} color="graphite" />}
-          title={server}
-          subtitle={st.on && st.address ? `ssh ${st.user}@${st.address}` : st.on ? "On" : "Off"}
-          accessory={
-            remote ? (
-              <span className="text-[13px] text-muted">{st.on ? "On" : "Off"}</span>
-            ) : (
-              <Toggle
-                label={server}
-                isSelected={st.on}
-                isDisabled={task}
-                onChange={async (on) => {
-                  if (await run("ssh", () => api.sshEnable(on))) setProgress({ running: true, done: false, log: [] });
-                }}
-              />
-            )
-          }
-        />
-        {st.hosts.map((h) => (
-          <Row key={h} icon={<IconTile icon={Network} color="teal" />} title={h} value={<Mono copy>{`ssh ${h}`}</Mono>} />
-        ))}
-        <Row
-          icon={<IconTile icon={RefreshCw} color="gray" />}
-          title={pending === "sync" ? "Asking your machines…" : "Refresh SSH Names and Keys"}
-          tone="accent"
-          busy={pending === "sync"}
-          onPress={pending ? undefined : () => run("sync", api.sshSync, ssh.reload)}
-        />
-      </Group>
-      {progress ? (
-        <TaskLog
-          progress={progress}
-          connectionError={connectionError}
-          hint={st.server === "tailscale" ? "Enter your password when asked: Tailscale needs it to change its settings." : "Approve the administrator prompt on this machine."}
-          onRetry={() => setProgress(null)}
-          onDone={() => {
-            setProgress(null);
-            void ssh.reload();
-          }}
-        />
+          </Group> },
+          { id: "scan", title: "Find spillup", node: <Scan /> },
+        ]} />
       ) : null}
     </>
   );

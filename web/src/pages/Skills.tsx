@@ -1,15 +1,21 @@
-import { Alert, Checkbox, Description, Input, Label, Modal, Switch, TextField } from "@heroui/react";
-import { Button } from "../components/Button";
-import { DocumentHistory } from "../components/DocumentHistory";
-import { ArchiveRestore, FolderGit2, HardDrive, Plus, RefreshCw, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { ArchiveRestore, FolderGit2, HardDrive, Plus, RefreshCw, Share2, Sparkles, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { BrandTile } from "../components/brand";
-import { Group, GroupSkeleton, IconTile, LargeTitle, Row, Segmented, Toggle } from "../components/ui";
-import { useOptimisticSetting } from "../lib/useOptimisticSetting";
+import { Button } from "../components/Button";
+import { useConfirm } from "../components/Confirm";
+import { DocumentHistory } from "../components/DocumentHistory";
+import { ActionMenu } from "../components/Menu";
+import { PageBar } from "../components/PageBar";
+import { Sections } from "../components/Sections";
+import { ProgressLine } from "../components/Progress";
+import { Segmented } from "../components/Segmented";
+import { Sheet } from "../components/Sheet";
+import { Group, GroupSkeleton, IconTile, Problem, Row, Toggle } from "../components/ui";
 import { api, localDashboard } from "../lib/api";
 import { capitalize, relative } from "../lib/format";
 import { useAction, useQuery, useRemote } from "../lib/hooks";
-import type { LocalSkill, RemovedSkill, SharedSkill, SkillSharingAction, Skills } from "../lib/types";
+import type { RemovedSkill, SharedSkill, SkillSharingAction, Skills } from "../lib/types";
+import { useOptimisticSetting } from "../lib/useOptimisticSetting";
 
 type SkillScope = { name: string; kind: "private" | "shared" | "unmanaged"; fleet?: boolean; path?: string };
 
@@ -24,13 +30,12 @@ const scopeDetails: Record<SkillSharingAction | "adopt", string> = {
 };
 
 const TOKEN_BUDGET = 8000;
-const countLabel = (label: string, count?: number) => <>{label}<span className="max-[360px]:sr-only"> {count ?? "–"}</span></>;
 
 export function SkillsPage() {
   const skills = useQuery(api.skills);
   const { pending, run } = useAction();
-  const [addScope, setAddScope] = useState<"choose" | "shared" | null>(null);
-  const [tab, setTab] = useState<"shared" | "here" | "removed">("shared");
+  const [adding, setAdding] = useState(false);
+  const [scope, setScope] = useState<SkillScope | null>(null);
   const mode = useOptimisticSetting(api.skills, skills.data,
     (machine, edit: { name: string; auto: boolean }) => api.setMode(machine, edit.name, edit.auto),
     (previous, edit): Skills => ({
@@ -38,93 +43,139 @@ export function SkillsPage() {
       shared: previous.shared.map(skill => skill.name === edit.name ? { ...skill, mode: edit.auto ? "auto" : "manual" } : skill),
     }));
   const data = mode.data;
-  const remote = useRemote();
-  const local = localDashboard && !remote;
-  const canManageScope = local && !!data?.sharing_available;
-  const [scope, setScope] = useState<SkillScope | null>(null);
-  const shared = data?.shared.filter(s => !s.private) ?? [];
-  const privateSkills = data?.shared.filter(s => s.private) ?? [];
-  const manage = canManageScope ? setScope : undefined;
+  const local = localDashboard && !useRemote();
+  const canScope = local && !!data?.sharing_available;
+  const manage = canScope ? setScope : undefined;
+  const switchMode = (name: string, auto: boolean) => mode.save({ name, auto });
 
   return (
     <>
-      <LargeTitle
-        title="Skills"
-        center={
-            <Segmented
-              label="Skill lists"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { id: "shared", label: countLabel("Shared", data ? shared.length : undefined) },
-                { id: "here", label: countLabel("Only Here", data ? data.only_here.length + privateSkills.length : undefined) },
-                { id: "removed", label: countLabel("Removed", data?.removed.length) },
-              ]}
-            />
-        }
-        actions={
-          <>
-            <Button aria-label="Sync skills" className="max-[400px]:px-2" variant="secondary" size="sm" isPending={pending === "sync"} onPress={() => run("sync", api.syncSkills, skills.reload)}>
-              <><RefreshCw className="size-3.5" /><span className="max-[400px]:sr-only">Sync</span></>
-            </Button>
-            {local ? <Button size="sm" aria-label="Add Skills" className="max-[400px]:px-2" isDisabled={!data || !!skills.refreshError} onPress={() => setAddScope(canManageScope ? "choose" : "shared")}>
-              <Plus className="size-3.5" /><span className="max-[400px]:sr-only">Add Skills</span>
-            </Button> : null}
-          </>
-        }
-      />
+      <PageBar title="Skills" actions={local ? <Button icon={<Plus />} isDisabled={!data || !!skills.refreshError} onPress={() => setAdding(true)}>Add</Button> : undefined} />
 
-      <>
-      {skills.error ? (
-        <Alert status="danger" className="mb-6">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Couldn’t read your skills</Alert.Title>
-            <Alert.Description>{skills.error.message}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-      {data?.clashes?.map((c) => (
-        <Alert key={c.name} status="warning" className="mb-4">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Two skills are called “{c.name}”</Alert.Title>
-            <Alert.Description>Agents reach only one of them ({c.folders.join(", ")}). Rename one, or remove it.</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ))}
+      {skills.error ? <Problem title="Couldn’t read your skills" action={<Button variant="secondary" onPress={skills.reload}>Try Again</Button>}>{skills.error.message}</Problem> : null}
+      {data?.clashes?.map(c => <Problem key={c.name} title={`Two skills are called “${c.name}”`}>Agents reach only one of them ({c.folders.join(", ")}). Rename one, or remove it.</Problem>)}
 
-      {skills.loading ? (
-        <GroupSkeleton rows={5} />
-      ) : data ? (
-        <>
-          <Budget data={data} />
-          {tab === "shared" ? <SharedList skills={shared} manage={manage} library={data.library} reload={skills.reload} savingMode={mode.pending} setMode={(name, auto) => mode.save({ name, auto })} /> : null}
-          {tab === "here" ? <>
-            {privateSkills.length ? <Group title="Private skills">{privateSkills.map(s =>
-              <Row key={s.name} icon={<IconTile icon={HardDrive} color="indigo" />} title={s.name}
-                subtitle={s.path ?? "Private working copy"}
-                accessory={<div className="flex flex-wrap items-center justify-end gap-2">
-                  <Toggle label={s.name + " runs on its own"} isSelected={s.mode === "auto"} isDisabled={mode.pending || !canManageScope} onChange={auto => mode.save({ name: s.name, auto })} />
-                  {manage ? <ScopeButton skill={{ name: s.name, kind: "private", fleet: s.shared_available, path: s.path }} manage={manage} /> : null}
-                </div>} />
-            )}</Group> : null}
-            <OnlyHereList skills={data.only_here} manage={manage} local={local} reload={skills.reload} />
-          </> : null}
-          {tab === "shared" && local ? <DocumentHistory onRestored={skills.reload} /> : null}
-          {tab === "removed" ? <RemovedList skills={data.removed} reload={skills.reload} /> : null}
-        </>
-      ) : null}
+      {data ? <Sections page="skills" items={[
+        { id: "cost", title: "Cost per Session", node: <Cost data={data} /> },
+        { id: "library", title: "In Your Library", node: <SharedList skills={data.shared.filter(s => !s.private)} reload={skills.reload} saving={mode.pending} setMode={switchMode} manage={manage} /> },
+        data.only_here.length + data.shared.filter(s => s.private).length > 0 && { id: "here", title: "Only on This Machine", node: <HereList data={data} reload={skills.reload} saving={mode.pending || !canScope} setMode={switchMode} manage={manage} local={local} /> },
+        { id: "sync", title: "Sync", node: <Group><Row icon={<IconTile icon={RefreshCw} color="blue" />} title="Sync Now" tone="accent" busy={pending === "sync"} onPress={pending ? undefined : () => run("sync", api.syncSkills, skills.reload)} /></Group> },
+        data.removed.length > 0 && { id: "removed", title: "Recently Removed", node: <RemovedList skills={data.removed} reload={skills.reload} /> },
+        local && { id: "history", title: "Revision History", node: <DocumentHistory onRestored={skills.reload} /> },
+      ]} /> : skills.loading ? <><GroupSkeleton rows={1} /><GroupSkeleton rows={6} title="In Your Library" /></> : null}
 
-      {addScope && local ? <AddSkills canManageScope={addScope === "choose"} isOpen={!!data && (addScope !== "choose" || canManageScope)} onOpenChange={open => { if (!open) setAddScope(null); }} onAdded={skills.reload} /> : null}
-      {scope && canManageScope ? <ScopeDialog skill={scope} close={() => setScope(null)} reload={skills.reload} /> : null}
-      </>
+      {local ? <AddSkills canScope={canScope} open={adding && !!data} onClose={() => setAdding(false)} onAdded={skills.reload} /> : null}
+      {scope && canScope ? <ScopeDialog skill={scope} close={() => setScope(null)} reload={skills.reload} /> : null}
     </>
   );
 }
 
-function ScopeButton({ skill, manage }: { skill: SkillScope; manage: (s: SkillScope) => void }) {
-  return <Button size="sm" variant="secondary" aria-label={"Sharing for " + skill.name} onPress={() => manage(skill)}>Sharing</Button>;
+function Cost({ data }: { data: Skills }) {
+  const auto = data.shared.filter(s => s.mode === "auto").length;
+  const part = data.token_estimate / TOKEN_BUDGET;
+  return (
+    <Group footer={`${auto} run on their own. Switched off, a skill runs only when you call it.`}>
+      <div className="grid gap-2.5 px-4 py-4 text-[17px] tracking-[-0.02em] lg:px-3.5 lg:text-[13.5px]">
+        <div className="flex items-baseline justify-between gap-3"><span>Cost per session</span><span className="text-muted tabular-nums">{data.token_estimate.toLocaleString()} tokens</span></div>
+        <ProgressLine label="Tokens per session" value={part} tone={part > 0.9 ? "danger" : "accent"} />
+      </div>
+    </Group>
+  );
+}
+
+function SharedList({ skills, reload, saving, setMode, manage }: {
+  skills: SharedSkill[]; reload: () => Promise<void>; saving: boolean; setMode: (name: string, auto: boolean) => void; manage?: (skill: SkillScope) => void;
+}) {
+  const { pending, run } = useAction();
+  const { ask, dialog } = useConfirm();
+  const remove = (name: string) => ask({
+    title: `Remove ${name} from every machine?`, body: "It moves to Recently Removed, where you can bring it back.", confirm: "Remove",
+    run: () => run("remove", () => api.removeSkills([name]), reload),
+  });
+  return (
+    <Group title="In Your Library">
+      {skills.map(s => (
+        <Row key={s.name} title={s.name}
+          icon={<BrandTile brand={s.source === "yours" ? undefined : "github"} icon={s.source === "yours" ? HardDrive : FolderGit2} color={s.source === "yours" ? "indigo" : "purple"} />}
+          subtitle={<>{s.installed ? null : <span className="text-warning">Not here · </span>}{s.source === "yours" ? "Your own" : s.source}</>}
+          accessory={<span className="flex items-center gap-2">
+            <Toggle label={`${s.name} runs on its own`} isSelected={s.mode === "auto"} isDisabled={saving || !!pending} onChange={auto => setMode(s.name, auto)} />
+            <ActionMenu label={`More for ${s.name}`} actions={[
+              manage && { id: "sharing", label: "Sharing…", icon: <Share2 />, onSelect: () => manage({ name: s.name, kind: "shared" }) },
+              { id: "remove", label: "Remove…", icon: <Trash2 />, destructive: true, onSelect: () => remove(s.name) },
+            ]} />
+          </span>} />
+      ))}
+      {skills.length ? null : <Row icon={<IconTile icon={Sparkles} color="gray" />} title={<span className="text-muted">No skills yet. Add some from GitHub.</span>} />}
+      {dialog}
+    </Group>
+  );
+}
+
+/** Skills only this machine has: private copies, and ones an agent brought. */
+function HereList({ data, reload, saving, setMode, manage, local }: {
+  data: Skills; reload: () => Promise<void>; saving: boolean; setMode: (name: string, auto: boolean) => void; manage?: (s: SkillScope) => void; local: boolean;
+}) {
+  const { pending, run } = useAction();
+  const own = data.shared.filter(s => s.private);
+  if (!own.length && !data.only_here.length) return null;
+  const sharing = (skill: SkillScope) => manage ? <ActionMenu label={`More for ${skill.name}`} actions={[{ id: "sharing", label: "Sharing…", icon: <Share2 />, onSelect: () => manage(skill) }]} /> : null;
+  return (
+    <Group title="Only on This Machine">
+      {own.map(s => (
+        <Row key={s.name} icon={<IconTile icon={HardDrive} color="indigo" />} title={s.name} subtitle={s.path ?? "Your private copy"}
+          accessory={<span className="flex items-center gap-2">
+            <Toggle label={`${s.name} runs on its own`} isSelected={s.mode === "auto"} isDisabled={saving} onChange={auto => setMode(s.name, auto)} />
+            {sharing({ name: s.name, kind: "private", fleet: s.shared_available, path: s.path })}
+          </span>} />
+      ))}
+      {data.only_here.map(s => (
+        <Row key={s.name} icon={<IconTile icon={HardDrive} color="orange" />} title={s.name} subtitle={s.agent_own ? `${s.agents.map(capitalize).join(", ")}’s own${s.path ? ` · ${s.path}` : ""}` : "Installed here"}
+          accessory={sharing({ name: s.name, kind: "unmanaged", path: s.path })
+            ?? (local ? <Button variant="secondary" isPending={pending === s.name} onPress={() => run(s.name, () => api.adoptSkills([s.name]), reload)}>Keep Everywhere</Button> : undefined)} />
+      ))}
+    </Group>
+  );
+}
+
+function RemovedList({ skills, reload }: { skills: RemovedSkill[]; reload: () => Promise<void> }) {
+  const { pending, run } = useAction();
+  if (!skills.length) return null;
+  return (
+    <Group title="Recently Removed">
+      {skills.map(s => (
+        <Row key={s.name} icon={<IconTile icon={ArchiveRestore} color="gray" />} title={s.was} subtitle={`Removed ${relative(s.removed)}`}
+          accessory={<Button variant="secondary" isPending={pending === s.name} onPress={() => run(s.name, () => api.restoreSkill(s.name), reload)}>Restore</Button>} />
+      ))}
+    </Group>
+  );
+}
+
+function AddSkills({ open, onClose, onAdded, canScope }: { open: boolean; onClose: () => void; onAdded: () => Promise<void>; canScope: boolean }) {
+  const [place, setPlace] = useState<"here" | "shared">("here");
+  const [repo, setRepo] = useState("");
+  const [names, setNames] = useState("");
+  const [auto, setAuto] = useState(true);
+  const { pending, run } = useAction();
+  const list = names.split(/[\s,]+/).filter(Boolean);
+  const valid = /^[\w.-]+\/[\w.-]+$/.test(repo.trim()) && list.length > 0;
+  const add = async () => {
+    if (!valid || !await run("add", () => api.addSkills(repo.trim(), list, !auto, canScope && place === "here"), onAdded)) return;
+    setRepo(""); setNames("");
+    onClose();
+  };
+  const submit = (e: FormEvent) => { e.preventDefault(); void add(); };
+  return (
+    <Sheet open={open} busy={pending === "add"} onClose={onClose} title="Add Skills from GitHub" actions={<Button size="lg" className="w-full" isDisabled={!valid} isPending={pending === "add"} onPress={add}>Add</Button>}>
+      <form onSubmit={submit} className="grid gap-4 pt-1 pb-2 text-[14px]">
+        <label>Repository<input className="field mt-1 w-full" value={repo} onChange={e => setRepo(e.target.value)} placeholder="anthropics/skills" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></label>
+        <label>Skills<input className="field mt-1 w-full" value={names} onChange={e => setNames(e.target.value)} placeholder="frontend-design, pdf" autoCapitalize="none" autoCorrect="off" spellCheck={false} /><small className="mt-1 block opacity-60">Folder names in that repository</small></label>
+        {canScope ? <Segmented label="Add them to" value={place} onChange={setPlace} options={[{ id: "here", label: "This Machine" }, { id: "shared", label: "Every Machine" }]} /> : null}
+        <div className="flex items-center justify-between gap-3"><span>Run on their own</span><Toggle label="Run on their own" isSelected={auto} onChange={setAuto} /></div>
+        <button type="submit" hidden />
+      </form>
+    </Sheet>
+  );
 }
 
 function ScopeDialog({ skill, close, reload }: { skill: SkillScope; close: () => void; reload: () => Promise<void> }) {
@@ -137,253 +188,15 @@ function ScopeDialog({ skill, close, reload }: { skill: SkillScope; close: () =>
     const mutate = action === "adopt" ? () => api.adoptSkills([skill.name]) : () => api.setSkillSharing(skill.name, action);
     if (await run(action, mutate, reload)) close();
   };
-  return <Modal.Backdrop isOpen onOpenChange={value => { if (!value && !pending) close(); }} variant="blur">
-    <Modal.Container size="sm"><Modal.Dialog>
-      <Modal.Header><Modal.Heading className="break-words">{skill.name}</Modal.Heading></Modal.Header>
-      <Modal.Body className="min-w-0 space-y-3">
+  return (
+    <Sheet open busy={!!pending} onClose={close} title={skill.name} actions={action ? <Button size="lg" className="w-full" isPending={!!pending} onPress={() => void apply()}>{scopeLabels[action]}</Button> : undefined}>
+      <div className="grid min-w-0 gap-3 pb-1 text-[14px]">
         {action ? <p>{scopeDetails[action]}</p> : <>
           <p>{skill.kind === "shared" ? "This machine follows the shared skill." : skill.kind === "private" ? "Edits stay on this machine." : "Installed only on this machine."}</p>
           {skill.path ? <code className="block text-xs [overflow-wrap:anywhere]">{skill.path}</code> : null}
           <div className="flex flex-wrap gap-2">{actions.map(a => <Button key={a} size="sm" variant="secondary" onPress={() => setAction(a)}>{scopeLabels[a]}</Button>)}</div>
         </>}
-      </Modal.Body>
-      <Modal.Footer>
-        <Button variant="tertiary" isDisabled={!!pending} onPress={close}>Cancel</Button>
-        {action ? <Button isPending={!!pending} onPress={() => void apply()}>{scopeLabels[action]}</Button> : null}
-      </Modal.Footer>
-    </Modal.Dialog></Modal.Container>
-  </Modal.Backdrop>;
-}
-
-function Budget({ data }: { data: Skills }) {
-  const auto = data.shared.filter((s) => s.mode === "auto").length;
-  const pct = Math.min(100, (data.token_estimate / TOKEN_BUDGET) * 100);
-  const color = pct > 90 ? "bg-danger" : pct > 60 ? "bg-warning" : "bg-success";
-  return (
-    <Group
-      footer={`${auto} skills run on their own, so their descriptions cost tokens in every session. Switch one off to run it only when you call it (/name, $name).`}
-    >
-      <div className="px-4 py-3.5">
-        <div className="mb-2 flex items-baseline justify-between text-[14px]">
-          <span>Cost per session</span>
-          <span className="text-muted">≈{data.token_estimate.toLocaleString()} tokens</span>
-        </div>
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-surface-secondary"
-          role="meter"
-          aria-label="Token cost per session"
-          aria-valuenow={data.token_estimate}
-          aria-valuemax={TOKEN_BUDGET}
-        >
-          <div className={`h-full rounded-full ${color} transition-[width]`} style={{ width: `${pct}%` }} />
-        </div>
       </div>
-    </Group>
-  );
-}
-
-function SharedList({ skills, library, reload, savingMode, setMode, manage }: {
-  skills: SharedSkill[]; library: string; reload: () => Promise<void>;
-  manage?: (skill: SkillScope) => void; savingMode: boolean; setMode: (name: string, auto: boolean) => void;
-}) {
-  const { pending, run } = useAction();
-  const [editing, setEditing] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const toggle = (name: string, on: boolean) => setSelected((s) => (on ? [...s, name] : s.filter((n) => n !== name)));
-  const done = () => {
-    setEditing(false);
-    setSelected([]);
-  };
-
-  return (
-    <Group
-      title={
-        <span className="flex items-center justify-between">
-          <span>In Your Library</span>
-          {skills.length ? (
-            <button type="button" className="text-[13px] font-normal text-accent" onClick={() => (editing ? done() : setEditing(true))}>
-              {editing ? "Done" : "Edit"}
-            </button>
-          ) : null}
-        </span>
-      }
-      footer={
-        editing ? (
-          <span className="flex items-center justify-between gap-3">
-            <span>{selected.length} selected</span>
-            <Button
-              size="sm"
-              variant="danger-soft"
-              isDisabled={!selected.length}
-              isPending={pending === "remove"}
-              onPress={() =>
-                run("remove", () => api.removeSkills(selected), async () => {
-                  done();
-                  await reload();
-                })
-              }
-            >
-              Remove from Every Machine
-            </Button>
-          </span>
-        ) : (
-          <>
-            Shared from <span className="font-mono">{library}</span>.
-          </>
-        )
-      }
-    >
-      {skills.length ? (
-        skills.map((s) => (
-          <Row
-            key={s.name}
-            icon={
-              editing ? (
-                <Checkbox variant="secondary" aria-label={`Select ${s.name}`} isSelected={selected.includes(s.name)} onChange={(on) => toggle(s.name, on)}>
-                  <Checkbox.Content>
-                    <Checkbox.Control className="rounded-full">
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
-                  </Checkbox.Content>
-                </Checkbox>
-              ) : (
-                <BrandTile brand={s.source === "yours" ? undefined : "github"} icon={s.source === "yours" ? HardDrive : FolderGit2} color={s.source === "yours" ? "indigo" : "purple"} />
-              )
-            }
-            title={
-              <span className="flex items-center gap-2">
-                {s.name}
-                {!s.installed ? <span className="text-xs text-warning">Not installed here</span> : null}
-              </span>
-            }
-            subtitle={`${s.source === "yours" ? "Your own" : s.source} · ${s.agents.length ? s.agents.map(capitalize).join(" & ") : "no agent yet"}`}
-            accessory={
-              editing ? undefined : (
-                <div className="flex flex-wrap items-center justify-end gap-2"><Toggle
-                  label={`${s.name} runs on its own`}
-                  isSelected={s.mode === "auto"}
-                  isDisabled={savingMode || !!pending}
-                  onChange={auto => setMode(s.name, auto)}
-                />
-                  {manage ? <ScopeButton skill={{ name: s.name, kind: "shared" }} manage={manage} /> : null}
-                </div>
-              )
-            }
-          />
-        ))
-      ) : (
-        <Row icon={<IconTile icon={Sparkles} color="gray" />} title={<span className="text-muted">No skills yet. Add some from GitHub.</span>} />
-      )}
-    </Group>
-  );
-}
-
-function OnlyHereList({ skills, reload, manage, local }: { skills: LocalSkill[]; reload: () => Promise<void>; manage?: (s: SkillScope) => void; local: boolean }) {
-  const { pending, run } = useAction();
-  return (
-    <Group title="Other installed skills">
-      {skills.length ? (
-        skills.map((s) => (
-          <Row
-            key={s.name}
-            icon={<IconTile icon={HardDrive} color="orange" />}
-            title={s.name}
-            subtitle={s.agent_own ? `${s.agents.map(capitalize).join(", ")}’s own${s.path ? ` · ${s.path}` : ""}` : "Installed here"}
-            accessory={
-              manage ? <ScopeButton skill={{ name: s.name, kind: "unmanaged", path: s.path }} manage={manage} />
-                : local ? <Button size="sm" variant="secondary" isPending={pending === s.name} onPress={() => run(s.name, () => api.adoptSkills([s.name]), reload)}>Keep Everywhere</Button> : undefined
-            }
-          />
-        ))
-      ) : (
-        <Row title={<span className="text-muted">No other installed skills.</span>} />
-      )}
-    </Group>
-  );
-}
-
-function RemovedList({ skills, reload }: { skills: RemovedSkill[]; reload: () => Promise<void> }) {
-  const { pending, run } = useAction();
-  return (
-    <Group title="Recently Removed" footer="Nothing is ever deleted. Restoring brings a skill back on every machine.">
-      {skills.length ? (
-        skills.map((s) => (
-          <Row
-            key={s.name}
-            icon={<IconTile icon={ArchiveRestore} color="gray" />}
-            title={s.was}
-            subtitle={`Removed ${relative(s.removed)}`}
-            accessory={
-              <Button size="sm" variant="secondary" isPending={pending === s.name} onPress={() => run(s.name, () => api.restoreSkill(s.name), reload)}>
-                Restore
-              </Button>
-            }
-          />
-        ))
-      ) : (
-        <Row title={<span className="text-muted">Nothing removed.</span>} />
-      )}
-    </Group>
-  );
-}
-
-function AddSkills({ isOpen, onOpenChange, onAdded, canManageScope }: { canManageScope: boolean; isOpen: boolean; onOpenChange: (o: boolean) => void; onAdded: () => Promise<void> }) {
-  const [privateCopy, setPrivateCopy] = useState(true);
-  const [repo, setRepo] = useState("");
-  const [names, setNames] = useState("");
-  const [auto, setAuto] = useState(true);
-  const { pending, run } = useAction();
-  const list = names.split(/[\s,]+/).filter(Boolean);
-  const valid = /^[\w.-]+\/[\w.-]+$/.test(repo.trim()) && list.length > 0;
-
-  const submit = async () => {
-    if (await run("add", () => api.addSkills(repo.trim(), list, !auto, canManageScope && privateCopy), onAdded)) {
-      setRepo("");
-      setNames("");
-      onOpenChange(false);
-    }
-  };
-
-  return (
-    <Modal.Backdrop isOpen={isOpen} onOpenChange={onOpenChange} variant="blur">
-      <Modal.Container size="sm">
-        <Modal.Dialog>
-          <Modal.Header>
-            <Modal.Heading>Add Skills from GitHub</Modal.Heading>
-          </Modal.Header>
-          <Modal.Body className="flex flex-col gap-4">
-            <TextField value={repo} onChange={setRepo} isRequired>
-              <Label>Repository</Label>
-              <Input placeholder="anthropics/skills" variant="secondary" />
-            </TextField>
-            <TextField value={names} onChange={setNames} isRequired>
-              <Label>Skills</Label>
-              <Input placeholder="frontend-design, pdf" variant="secondary" />
-              <Description>Folder names in that repository</Description>
-            </TextField>
-            {canManageScope ? <Segmented label="Install skills to" value={privateCopy ? "local" : "shared"}
-              onChange={value => setPrivateCopy(value === "local")}
-              options={[{ id: "local", label: "This machine" }, { id: "shared", label: "Shared library" }]} />
-              : <p className="text-sm text-muted">These skills will be added to the shared library.</p>}
-            <Switch isSelected={auto} onChange={setAuto} size="sm">
-              <Switch.Content>
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
-                <span className="text-sm">Run on their own</span>
-              </Switch.Content>
-            </Switch>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button slot="close" variant="secondary">
-              Cancel
-            </Button>
-            <Button isDisabled={!valid} isPending={pending === "add"} onPress={submit}>
-              <>Add</>
-            </Button>
-          </Modal.Footer>
-        </Modal.Dialog>
-      </Modal.Container>
-    </Modal.Backdrop>
+    </Sheet>
   );
 }

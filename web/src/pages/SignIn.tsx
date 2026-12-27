@@ -1,10 +1,11 @@
+import { PageBar } from "../components/PageBar";
 import { OwnLogins } from "../components/OwnLogins";
-import { LargeTitle } from "../components/ui";
+
 
 export function SignInPage() {
   return (
     <>
-      <LargeTitle title="Sign-In" />
+      <PageBar title="Sign-In" />
       <OwnLogins />
     </>
   );

@@ -83,8 +83,12 @@ func (s *Server) serveRemoteWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && r.Header.Get("Origin") != "http://"+r.Host {
+	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && r.Header.Get("Origin") != ownOrigin(r) {
 		writeError(w, http.StatusForbidden, "the stream must open from this dashboard")
+		return
+	}
+	if ok, err := s.mayStream(r); err != nil || !ok {
+		writeError(w, http.StatusForbidden, "open the stream from Remote, which asks the machine first")
 		return
 	}
 	target := fmt.Sprintf("127.0.0.1:%d", s.b.RemoteWebPort())

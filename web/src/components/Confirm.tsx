@@ -1,6 +1,5 @@
-import { AlertDialog } from "@heroui/react";
-import { Button } from "./Button";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 
 export interface ConfirmRequest {
   title: string;
@@ -10,47 +9,26 @@ export interface ConfirmRequest {
   run: () => Promise<unknown>;
 }
 
-/** One dialog for every change that moves the accounts; it stays open, busy, until the change answers. */
+/** One question for every change that can't be taken back; it stays open, busy, until the change answers. */
 export function useConfirm() {
+  const [open, setOpen] = useState(false);
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
-  const [busy, setBusy] = useState(false);
-
+  const running = useRef(false);
+  const ask = (next: ConfirmRequest) => { setRequest(next); setOpen(true); };
   const dialog = (
-    <AlertDialog.Backdrop isOpen={!!request} onOpenChange={(open) => !open && !busy && setRequest(null)}>
-      <AlertDialog.Container>
-        <AlertDialog.Dialog className="sm:max-w-[460px]">
-          <AlertDialog.Header>
-            <AlertDialog.Icon status={request?.status ?? "accent"} />
-            <AlertDialog.Heading>{request?.title}</AlertDialog.Heading>
-          </AlertDialog.Header>
-          <AlertDialog.Body>
-            <div className="text-sm text-muted">{request?.body}</div>
-          </AlertDialog.Body>
-          <AlertDialog.Footer>
-            <Button variant="tertiary" isDisabled={busy} onPress={() => setRequest(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant={request?.status === "danger" ? "danger" : "primary"}
-              isPending={busy}
-              onPress={async () => {
-                if (!request) return;
-                setBusy(true);
-                try {
-                  await request.run();
-                } finally {
-                  setBusy(false);
-                  setRequest(null);
-                }
-              }}
-            >
-              <>{request?.confirm}</>
-            </Button>
-          </AlertDialog.Footer>
-        </AlertDialog.Dialog>
-      </AlertDialog.Container>
-    </AlertDialog.Backdrop>
+    <GlassDialog alert open={open} onOpenChange={next => { if (!running.current) setOpen(next); }}>
+      <GlassDialogContent className="w-[min(24rem,calc(100%-2rem))]">
+        <GlassDialogTitle>{request?.title}</GlassDialogTitle>
+        <GlassDialogDescription>{request?.body}</GlassDialogDescription>
+        <GlassDialogFooter>
+          <GlassDialogClose>Cancel</GlassDialogClose>
+          <GlassDialogClose variant="solid" action={async () => {
+            running.current = true;
+            try { await request?.run(); } finally { running.current = false; }
+          }}>{request?.confirm}</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   );
-
-  return { ask: setRequest, dialog };
+  return { ask, dialog };
 }

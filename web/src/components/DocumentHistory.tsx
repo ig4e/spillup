@@ -1,21 +1,22 @@
-import { Modal, toast } from "@heroui/react";
+import { toast } from "../lib/toast";
 import { History } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, read } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { Button } from "./Button";
+import { Spinner } from "./Progress";
+import { Sheet } from "./Sheet";
 import { Group, IconTile, Row } from "./ui";
 
 interface Version { path: string; id: string; at: string }
 interface Preview { before: string; diff: string; same: boolean }
 const history = read<Version[]>("library/revisions", true);
-const field = "block w-full min-w-0 rounded-md border border-border bg-surface px-2 py-2 text-base";
+const field = "field mt-1 block w-full min-w-0";
 
 export function DocumentHistory({ onRestored }: { onRestored: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Group><Row icon={<IconTile icon={History} color="indigo" />} title="Revision history"
-      subtitle="Shared instructions and authored skills" onPress={() => setOpen(true)} /></Group>
+    <Group><Row icon={<IconTile icon={History} color="indigo" />} title="Revision History" onPress={() => setOpen(true)} /></Group>
     {open ? <HistoryDialog close={() => setOpen(false)} onRestored={onRestored} /> : null}
   </>;
 }
@@ -31,12 +32,9 @@ function HistoryDialog({ close, onRestored }: { close: () => void; onRestored: (
   const available = (versions.data ?? []).filter(v => v.path === path);
   const selected = available.find(v => v.at === version) ?? available[0];
   const refresh = () => { setRetry(i => i + 1); void versions.reload(); };
-  return <Modal.Backdrop isOpen onOpenChange={value => { if (!value && !busy) close(); }} variant="blur">
-    <Modal.Container size="md" className="max-w-full"><Modal.Dialog>
-      <Modal.Header><Modal.Heading>Revision history</Modal.Heading></Modal.Header>
-      <Modal.Body className="min-w-0 space-y-3">
+  return <Sheet wide open busy={busy} onClose={close} title="Revision History"><div className="grid min-w-0 gap-3 text-[14px]">
         {versions.error ? <div role="alert"><p>{versions.error.message}</p><Button size="sm" onPress={refresh}>Try again</Button></div>
-          : !versions.data ? <p role="status">Loading history…</p>
+          : !versions.data ? <p role="status" className="waiting"><Spinner size={15} />Reading the history…</p>
           : !selected ? <p>No shared documents have been recorded on this machine.</p> : <>
             <label className="block">Document<select disabled={busy} className={field} value={path} onChange={e => { setChoice(e.target.value); setVersion(""); }}>
               {paths.map(p => <option key={p}>{p}</option>)}
@@ -47,10 +45,7 @@ function HistoryDialog({ close, onRestored }: { close: () => void; onRestored: (
             <RevisionDiff key={JSON.stringify([selected.path, selected.id, retry])} version={selected} busy={busy} setBusy={setBusy}
               refresh={refresh} done={async () => { await versions.reload(); await onRestored(); }} />
           </>}
-      </Modal.Body>
-      <Modal.Footer><Button variant="tertiary" isDisabled={busy} onPress={close}>Close</Button></Modal.Footer>
-    </Modal.Dialog></Modal.Container>
-  </Modal.Backdrop>;
+      </div></Sheet>;
 }
 
 function RevisionDiff({ version, busy, setBusy, refresh, done }: {
@@ -80,10 +75,10 @@ function RevisionDiff({ version, busy, setBusy, refresh, done }: {
     } finally { setBusy(false); }
   };
   if (error) return <div role="alert"><p>{error}</p><Button size="sm" onPress={refresh}>Refresh preview</Button></div>;
-  if (!preview) return <p role="status">Loading changes…</p>;
+  if (!preview) return <p role="status" className="waiting"><Spinner size={15} />Comparing…</p>;
   if (preview.same) return <p>This version matches the current document.</p>;
   return <>
-    <pre aria-label="Changes to restore" tabIndex={0} className="max-h-[34dvh] max-w-full overflow-auto rounded-md bg-surface-secondary p-3 text-xs">{preview.diff || "Recreate the empty document."}</pre>
+    <pre aria-label="Changes to restore" tabIndex={0} className="code">{preview.diff || "Recreate the empty document."}</pre>
     <p className="text-sm text-muted">Restoring this file publishes a new change to the shared library.</p>
     <Button isPending={busy} onPress={() => void restore()}>Restore this version</Button>
   </>;

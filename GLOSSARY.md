@@ -7,6 +7,8 @@ The words spinup uses, in the code, the commands and the docs. Use these and not
 - **Machine**: a computer you code on that runs spinup. Its **name** is its Tailscale name, which other machines type to reach it.
 - **Tailnet**: your private Tailscale network. It is the only list of machines; the repo keeps none.
 - **Device**: anything on the tailnet, with or without spinup (a phone, a server).
+- **Door**: what your other devices may do on a machine, each thing with a mode: always allow, on this network, ask once, ask every time, or off. It is changed only at that machine.
+- **Visit**: an approved use that ends once it has been quiet for fifteen minutes.
 - **Library**: the folder with what is yours, `~/.spinup`: your skills list, own skills and instructions. The spinup service keeps it the same on all your machines; the newest change wins.
 - **Checkout**: a clone of the spinup repo, for working on spinup itself; spinup then uses its data in place of the built-in copy.
 
@@ -23,6 +25,7 @@ The words spinup uses, in the code, the commands and the docs. Use these and not
 - **Member**: a holder this machine has seen; it shares logins with members only.
 - **Epoch**: a number that grows each time the leader changes; the higher epoch wins.
 - **Hand-off**: the leader passes the accounts to another holder on purpose.
+- **Recovering**: the leader let go of the accounts after losing sight of Tailscale, and takes them back by itself.
 - **Failover**: a standby takes the accounts because Tailscale reports the leader offline long enough.
 - **Takeover**: the user tells a holder to take the accounts because the leader is lost for good.
 - **`ccp`**: Claude Code started through the accounts; plain `claude` keeps its own login.

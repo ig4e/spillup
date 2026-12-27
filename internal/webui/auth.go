@@ -36,7 +36,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if !s.validToken(token) {
-		http.Error(w, "this link is out of date: run `spinup ui` again", http.StatusUnauthorized)
+		http.Error(w, "this link is out of date: open spillup from its icon again", http.StatusUnauthorized)
 		return true
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -87,12 +87,20 @@ func loopbackHost(hostport string) bool {
 // so its calls must carry this dashboard's Origin instead.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
-	if isPanelAPI(r.URL.Path) || isRemoteWeb(r.URL.Path) {
-		return origin == "http://"+r.Host
+	if isPanelAPI(r.URL.Path) || isRemoteWeb(r.URL.Path) || isUpload(r.URL.Path) {
+		return origin == ownOrigin(r)
 	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		return false
 	}
-	return origin == "" || origin == "http://"+r.Host
+	return origin == "" || origin == ownOrigin(r)
+}
+
+// ownOrigin is what a browser calls the address this request came to.
+func ownOrigin(r *http.Request) string {
+	if r.TLS != nil {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
 }

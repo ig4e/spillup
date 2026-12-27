@@ -5,14 +5,14 @@ import (
 	"time"
 )
 
-// statusRun is one `tailscale status` run that every caller asking meanwhile waits for.
+// statusRun is one reading of Tailscale's status that every caller asking meanwhile waits for.
 type statusRun struct {
 	done chan struct{}
 	st   Status
 	err  error
 }
 
-// reuseWithin is how long a good reading answers every caller, so a busy machine runs the CLI once per moment
+// reuseWithin is how long a good reading answers every caller, so a busy machine asks Tailscale once per moment
 // instead of once per caller; it is small next to the leader's fence budget.
 const reuseWithin = 2 * time.Second
 

@@ -1,0 +1,41 @@
+@keyframes appear { from { opacity: 0 } }
+@keyframes sweep { from { transform: translateX(-105%) } to { transform: translateX(270%) } }
+@keyframes turn { to { rotate: 1turn } }
+@keyframes breathe { from { opacity: 1 } to { opacity: 0.5 } }
+@keyframes spoke { from { opacity: 1 } to { opacity: 0.15 } }
+@keyframes jiggle { from { rotate: -0.4deg } to { rotate: 0.4deg } }
+
+/* Pages change under the glass: only the page moves, the sidebar and the bars stay where they are. */
+.page { view-transition-name: page }
+.sidebar { view-transition-name: sidebar }
+.dock { view-transition-name: dock }
+::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1) }
+::view-transition-old(root), ::view-transition-new(root), ::view-transition-old(sidebar), ::view-transition-new(sidebar), ::view-transition-old(dock), ::view-transition-new(dock) { animation: none }
+::view-transition-old(root), ::view-transition-old(sidebar), ::view-transition-old(dock) { display: none }
+::view-transition-group(page) { z-index: 1 }
+::view-transition-group(sidebar), ::view-transition-group(dock) { z-index: 2 }
+::view-transition-old(page), ::view-transition-new(page) { height: auto; width: 100% }
+
+::view-transition-old(page) { animation: page-out 0.16s ease-in both }
+::view-transition-new(page) { animation: page-in 0.36s cubic-bezier(0.2, 0.9, 0.25, 1) both }
+@keyframes page-out { to { opacity: 0 } }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px) scale(0.992) } }
+@media (width < 64rem) {
+  /* Deeper into a place pushes from the side, and back returns the way it came. */
+  :root[data-go="forward"]::view-transition-old(page) { animation: push-old 0.38s cubic-bezier(0.25, 0.9, 0.3, 1) both }
+  :root[data-go="forward"]::view-transition-new(page) { animation: push-new 0.38s cubic-bezier(0.25, 0.9, 0.3, 1) both }
+  :root[data-go="back"]::view-transition-old(page) { z-index: 1; animation: push-new 0.34s cubic-bezier(0.4, 0, 0.6, 1) reverse both }
+  :root[data-go="back"]::view-transition-new(page) { animation: push-old 0.34s cubic-bezier(0.4, 0, 0.6, 1) reverse both }
+}
+@keyframes push-old { to { transform: translateX(-28%); opacity: 0.4 } }
+@keyframes push-new { from { transform: translateX(100%) } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important }
+  .board--editing .widget, .busy-bar, .spotlight, .skeleton { animation: none }
+  .progress-line--open > span { width: 100%; animation: breathe 1.6s ease-in-out infinite alternate }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .scroll-edge { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--background); -webkit-mask-image: none; mask-image: none }
+}

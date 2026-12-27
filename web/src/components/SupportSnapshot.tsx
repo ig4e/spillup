@@ -1,11 +1,11 @@
-import { Modal } from "@heroui/react";
 import { FileDown } from "lucide-react";
 import { useState } from "react";
-import { useOverview } from "../App";
+import { useOverview } from "../lib/overview";
 import { api, ApiError } from "../lib/api";
 import { supportSnapshot } from "../lib/support-snapshot";
 import type { Doctor } from "../lib/types";
 import { Button } from "./Button";
+import { Sheet } from "./Sheet";
 import { Group, IconTile, Row } from "./ui";
 
 function optionalHistory<T>(promise: Promise<T[]>) {
@@ -52,22 +52,13 @@ export function SupportSnapshot({ doctor, stale }: { doctor?: Doctor; stale: boo
 
   return <>
     <Group title="Support" footer={error ? <span role="alert">{error}</span> : undefined}>
-      <Row icon={<IconTile icon={FileDown} color="blue" />} title="Preview support snapshot"
-        subtitle="Checks, response codes and recent job outcomes." busy={pending} onPress={pending ? undefined : () => void prepare()} />
+      <Row icon={<IconTile icon={FileDown} color="blue" />} title="Support Snapshot" busy={pending} onPress={pending ? undefined : () => void prepare()} />
     </Group>
-    {preview && <Modal.Backdrop isOpen onOpenChange={open => { if (!open) setPreview(""); }} variant="blur">
-      <Modal.Container size="lg"><Modal.Dialog>
-        <Modal.Header><Modal.Heading>Support snapshot</Modal.Heading></Modal.Header>
-        <Modal.Body className="min-w-0 space-y-3">
-          <p className="text-sm text-muted">Machine names use temporary aliases. Download this JSON to share it yourself.</p>
-          {unavailable && <p className="text-sm text-muted">Some readings were unavailable. They appear as null.</p>}
-          <pre aria-label="Snapshot JSON" tabIndex={0} className="max-h-[45dvh] overflow-auto whitespace-pre-wrap rounded-lg bg-surface-secondary p-3 text-xs [overflow-wrap:anywhere]">{preview}</pre>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="tertiary" onPress={() => setPreview("")}>Close</Button>
-          <Button onPress={download}><FileDown className="size-4" />Download JSON</Button>
-        </Modal.Footer>
-      </Modal.Dialog></Modal.Container>
-    </Modal.Backdrop>}
+    <Sheet wide open={!!preview} onClose={() => setPreview("")} title="Support Snapshot" actions={<Button size="lg" className="w-full" icon={<FileDown />} onPress={download}>Download</Button>}>
+      <div className="grid gap-3 text-[14px]">
+        <p className="opacity-70">Machines have made-up names in it. Nothing is sent anywhere: share the file yourself.{unavailable ? " Readings that were missing appear as null." : ""}</p>
+        <pre aria-label="Snapshot" tabIndex={0} className="code">{preview}</pre>
+      </div>
+    </Sheet>
   </>;
 }

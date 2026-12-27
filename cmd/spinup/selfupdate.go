@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/darkyeg/spinup/internal/access"
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/config"
 	"github.com/darkyeg/spinup/internal/leadership"
@@ -50,7 +51,27 @@ func (cliBackend) SetAccess(devices, terminals bool) error {
 	if err != nil {
 		return errNotInstalled
 	}
-	cfg.DeviceAccess, cfg.Terminals = devices, terminals
+	policy := cfg.AccessPolicy()
+	flip := func(c access.Capability, on bool) {
+		switch {
+		case !on:
+			policy[c] = access.Off
+		case policy[c] == access.Off:
+			policy[c] = access.Trust
+		}
+	}
+	flip(access.Dashboard, devices)
+	flip(access.Terminal, terminals)
+	cfg.SetAccessPolicy(policy)
+	return config.Save(cfg)
+}
+
+func (cliBackend) SetAccessPolicy(p access.Policy) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return errNotInstalled
+	}
+	cfg.SetAccessPolicy(p)
 	return config.Save(cfg)
 }
 

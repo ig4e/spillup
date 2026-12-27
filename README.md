@@ -270,7 +270,7 @@ Ideas and fixes are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) · terms used ev
 
 ## Credits
 
-Built on [spinup](https://github.com/darkyeg/spinup) by [@darkyeg](https://github.com/darkyeg). Uses [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) and its [Management Center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center), [Tailscale](https://tailscale.com) and [HeroUI](https://heroui.com).
+Built on [spinup](https://github.com/darkyeg/spinup) by [@darkyeg](https://github.com/darkyeg). Uses [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) and its [Management Center](https://github.com/router-for-me/Cli-Proxy-API-Management-Center), [Tailscale](https://tailscale.com) and [Liquid Glass UI](https://liquidglass.onemorethink.dev).
 
 ## License
 

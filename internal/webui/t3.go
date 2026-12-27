@@ -2,6 +2,7 @@ package webui
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/darkyeg/spinup/internal/t3code"
 )
@@ -22,6 +23,9 @@ type T3State struct {
 	AwaitsRestart bool   `json:"awaits_restart,omitempty"`
 	Linked        string `json:"linked,omitempty"`
 	Problem       string `json:"problem,omitempty"`
+	// Startup is how T3 Code comes up on this machine; HasApp says its window could.
+	Startup t3code.Startup `json:"startup,omitempty"`
+	HasApp  bool           `json:"has_app,omitempty"`
 }
 
 type desktopLink struct {
@@ -43,16 +47,21 @@ func (s *Server) serveT3Desktop(w http.ResponseWriter, r *http.Request) {
 }
 
 type pairRequest struct {
-	Label string `json:"label"`
+	Label   string `json:"label"`
+	Minutes int    `json:"minutes,omitempty"`
 }
 
 type pairAnswer struct {
-	Code string `json:"code"`
+	Code    string    `json:"code"`
+	ID      string    `json:"id,omitempty"`
+	Expires time.Time `json:"expires"`
 }
 
 type linkRequest struct {
 	URL  string `json:"url"`
 	Code string `json:"code"`
+	// EnvironmentID lets a link that no longer works be replaced; an older spillup doesn't send it.
+	EnvironmentID string `json:"environment_id,omitempty"`
 }
 
 func (s *Server) serveT3(w http.ResponseWriter, r *http.Request) {
@@ -78,12 +87,61 @@ func (s *Server) serveT3Pair(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	code, err := s.b.T3Pair(r.Context(), req.Label)
+	lasts := t3code.CodeLasts
+	if req.Minutes > 0 {
+		lasts = time.Duration(req.Minutes) * time.Minute
+	}
+	p, err := s.b.T3Pair(r.Context(), req.Label, lasts)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	writeJSON(w, pairAnswer{Code: code})
+	if p.Expires.IsZero() {
+		p.Expires = time.Now().Add(lasts)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, pairAnswer{Code: p.Credential, ID: p.ID, Expires: p.Expires})
+}
+
+// serveT3PairState tells the page showing a code when a device has taken it, so it can move on by itself.
+func (s *Server) serveT3PairState(w http.ResponseWriter, r *http.Request) {
+	waiting, err := s.b.T3CodeWaiting(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "Couldn't ask T3 Code about that code.")
+		return
+	}
+	writeJSON(w, struct {
+		Waiting bool `json:"waiting"`
+	}{waiting})
+}
+
+func (s *Server) serveT3Links(w http.ResponseWriter, r *http.Request) {
+	links, err := s.b.T3Links(r.Context())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "Couldn't read T3 Code's links: "+err.Error())
+		return
+	}
+	writeJSON(w, links)
+}
+
+func (s *Server) serveT3Revoke(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	answer(w, s.b.T3Revoke(r.Context(), req.ID), "Signed out of T3 Code.")
+}
+
+func (s *Server) serveT3Unlink(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		EnvironmentID string `json:"environment_id"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	answer(w, s.b.T3Unlink(r.Context(), req.EnvironmentID), "Unlinked.")
 }
 
 func (s *Server) serveT3Link(w http.ResponseWriter, r *http.Request) {
@@ -91,11 +149,26 @@ func (s *Server) serveT3Link(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	answer(w, s.b.T3Link(r.Context(), req.URL, req.Code), "Linked.")
+	answer(w, s.b.T3Link(r.Context(), req.URL, req.Code, req.EnvironmentID), "Linked.")
 }
 
 func (s *Server) serveT3Setup(w http.ResponseWriter, r *http.Request) {
 	answer(w, s.b.T3Setup(r.Context()), "T3 Code starts at boot now, with linking on. Spillup links your online Tailnet machines and retries when others come online.")
+}
+
+func (s *Server) serveT3Startup(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Startup t3code.Startup `json:"startup"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	done := map[t3code.Startup]string{
+		t3code.StartService: "T3 Code runs in the background from boot.",
+		t3code.StartApp:     "The T3 Code app opens when you sign in.",
+		t3code.StartOff:     "T3 Code starts only when you open it.",
+	}
+	answer(w, s.b.SetT3Startup(r.Context(), req.Startup), done[req.Startup])
 }
 
 func (s *Server) serveT3Linking(w http.ResponseWriter, _ *http.Request) {

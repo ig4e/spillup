@@ -5,6 +5,7 @@ import (
 
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/config"
+	"github.com/darkyeg/spinup/internal/doctor"
 	"github.com/darkyeg/spinup/internal/logins"
 )
 
@@ -34,6 +35,11 @@ type Settings struct {
 	Terminals            bool   `json:"terminals"`
 	// DeviceURL is where your other devices, a phone too, open this dashboard over Tailscale.
 	DeviceURL string `json:"device_url,omitempty"`
+	// DeviceHTTPS: that address is secure. CanSecure: Tailscale can make this machine a certificate.
+	DeviceHTTPS bool `json:"device_https"`
+	CanSecure   bool `json:"can_secure"`
+	// Cards are the network cards another machine wakes this one by.
+	Cards []string `json:"cards,omitempty"`
 }
 
 // Machine is one device on the tailnet, with what the accounts service knows of it.
@@ -58,6 +64,8 @@ type Machine struct {
 type ManagedMachine struct {
 	Machine
 	Terminals bool `json:"terminals"`
+	// CanWake: it's off, and spillup knows how to wake it.
+	CanWake bool `json:"can_wake,omitempty"`
 }
 
 type Machines struct {
@@ -70,6 +78,14 @@ type Check struct {
 	Level string `json:"level"`
 	Label string `json:"label"`
 	Fix   string `json:"fix,omitempty"`
+	// Action is the button that settles it, or takes you to where it's settled.
+	Action *CheckAction `json:"action,omitempty"`
+}
+
+type CheckAction struct {
+	Kind   doctor.ActionKind `json:"kind"`
+	Label  string            `json:"label"`
+	Target string            `json:"target,omitempty"`
 }
 
 type Section struct {

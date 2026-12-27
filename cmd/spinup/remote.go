@@ -136,6 +136,30 @@ func syncRemote(ctx context.Context) (string, error) {
 	}
 	hosts := loadRemoteHosts()
 	added, failed := 0, []string{}
+	pairHost := func(node tailnet.Node, confirm confirmPIN) {
+		id, ok := hosts[node.Name]
+		if _, still := paired[id]; !ok || !still {
+			address := node.DNSName
+			if address == "" {
+				address = node.IP
+			}
+			h, err := client.AddHost(ctx, address)
+			if err != nil {
+				failed = append(failed, fmt.Sprintf("%s: %v", node.Name, err))
+				return
+			}
+			id, hosts[node.Name] = h.ID, h.ID
+			_ = hosts.save()
+		}
+		if paired[id] {
+			return
+		}
+		if err := pairRemote(ctx, client, id, ts.Self.Name, confirm); err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", node.Name, err))
+			return
+		}
+		added++
+	}
 	for _, p := range ts.Peers {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -147,28 +171,15 @@ func syncRemote(ctx context.Context) (string, error) {
 		if err := bridgeCall(ctx, p.Name, http.MethodGet, "remote", nil, &st); err != nil || !st.SunshineRunning {
 			continue
 		}
-		id, ok := hosts[p.Name]
-		if _, still := paired[id]; !ok || !still {
-			address := p.DNSName
-			if address == "" {
-				address = p.IP
-			}
-			h, err := client.AddHost(ctx, address)
-			if err != nil {
-				failed = append(failed, fmt.Sprintf("%s: %v", p.Name, err))
-				continue
-			}
-			id, hosts[p.Name] = h.ID, h.ID
-			_ = hosts.save()
-		}
-		if paired[id] {
-			continue
-		}
-		if err := pairRemote(ctx, client, id, p.Name, ts.Self.Name); err != nil {
-			failed = append(failed, fmt.Sprintf("%s: %v", p.Name, err))
-			continue
-		}
-		added++
+		pairHost(p, func(ctx context.Context, pin, name string) error {
+			return bridgeCall(ctx, p.Name, http.MethodPost, "sunshine/pin", map[string]string{"pin": pin, "name": name}, nil)
+		})
+	}
+	if sunshine.Running() {
+		// This machine too, for your phone: it streams through this dashboard, which has to reach its own host.
+		pairHost(ts.Self, func(ctx context.Context, pin, name string) error {
+			return cliBackend{}.SunshinePIN(ctx, pin, name, ts.Self.IP)
+		})
 	}
 	summary := fmt.Sprintf("%d machine(s) newly paired for remote desktop.", added)
 	if len(failed) > 0 {
@@ -177,14 +188,17 @@ func syncRemote(ctx context.Context) (string, error) {
 	return summary, nil
 }
 
-func pairRemote(ctx context.Context, client remoteweb.Client, id uint32, machine, self string) error {
+// confirmPIN gives a host's own Sunshine the PIN moonlight-web shows, and the name to keep for it.
+type confirmPIN func(ctx context.Context, pin, name string) error
+
+func pairRemote(ctx context.Context, client remoteweb.Client, id uint32, self string, confirm confirmPIN) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	pin, wait, err := client.Pair(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := bridgeCall(ctx, machine, http.MethodPost, "sunshine/pin", map[string]string{"pin": pin, "name": "spillup on " + self}, nil); err != nil {
+	if err := confirm(ctx, pin, "spillup on "+self); err != nil {
 		return err
 	}
 	return wait()

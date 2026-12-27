@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { api } from "../lib/api";
 import type { SetupProgress } from "../lib/types";
 import { Button } from "./Button";
+import { ProgressLine } from "./Progress";
 import { Group, IconTile, Row } from "./ui";
 
 /** A spinup task the dashboard runs, such as setup: its live output, sudo's password questions, and what to do when it ends. */
@@ -29,7 +30,7 @@ export function TaskLog({ progress, connectionError, hint, onRetry, onDone }: { 
             <span>{total ? `Step ${progress.step} of ${total} · ${progress.phase}` : progress.phase || "Waiting for output"}</span>
             <span className="shrink-0 text-muted">{duration}</span>
           </div>
-          <progress aria-label="Task progress" max={total || 1} value={total ? completed : undefined} className="h-2 w-full accent-accent" />
+          <ProgressLine label="Task progress" value={total ? completed / total : undefined} />
           {status ? <p role="status" className="text-xs text-muted">{status}</p> : null}
         </div>
       ) : null}
@@ -67,7 +68,7 @@ function PasswordPrompt({ prompt }: { prompt: string }) {
         if (password) void send();
       }}
     >
-      <div className="flex items-center gap-2 text-[14px] font-medium">
+      <div className="flex items-center gap-2 text-[15px] font-medium lg:text-[14px]">
         <IconTile icon={Lock} color="blue" size="sm" /> Setup needs your password
       </div>
       <div className="text-xs text-muted">
@@ -81,12 +82,12 @@ function PasswordPrompt({ prompt }: { prompt: string }) {
           aria-label="Your password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="flex-1 rounded-lg bg-surface px-3 py-1.5 text-[14px] shadow-[0_0_0_0.5px_var(--border)] outline-none focus:ring-2 focus:ring-accent/50"
+          className="field min-w-0 flex-1"
         />
         <Button type="submit" size="sm" isDisabled={!password || sending}>
           Continue
         </Button>
-        <Button size="sm" variant="ghost" isDisabled={sending} onPress={() => void send(true)}>
+        <Button size="sm" variant="plain" isDisabled={sending} onPress={() => void send(true)}>
           Cancel
         </Button>
       </div>

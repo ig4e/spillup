@@ -1,11 +1,12 @@
 import { api, currentRemote, type DashboardRead } from "./api";
 import { prefetchQuery } from "./hooks";
+import { hubs, loadPage } from "./nav";
 
 // Only read data the destination displays immediately. Diagnostics, credentials,
 // provider quota requests, streams and terminals stay behind their own controls.
 const pageReads: Record<string, DashboardRead<unknown>[]> = {
   "/": [api.localManagedMachines, api.skills],
-  "/machines": [api.managedMachines],
+  "/machines": [api.localManagedMachines, api.machines],
   "/activity": [api.localManagedMachines],
   "/more": [api.localManagedMachines, api.localOverview],
   "/tailscale": [api.machines],
@@ -13,8 +14,10 @@ const pageReads: Record<string, DashboardRead<unknown>[]> = {
   "/accounts": [api.apps],
   "/sign-in": [api.own],
   "/proxy": [api.own, api.localOverview],
-  "/t3": [api.managedMachines],
-  "/desktop": [api.localManagedMachines],
+  "/t3": [api.localManagedMachines],
+  "/desktop": [api.localManagedMachines, api.remote],
+  "/doctor": [api.doctor],
+  "/security": [api.access],
   "/terminal": [api.localManagedMachines, api.localOverview],
 };
 
@@ -36,17 +39,24 @@ export function startNavigationPreload() {
     if (!link || link.origin !== location.origin || link.pathname === location.pathname) return;
     const targetMachine = new URL(link.href).searchParams.get("machine");
     if (targetMachine && targetMachine !== machine) return;
+    loadPage(link.pathname);
     for (const read of pageReads[link.pathname] ?? []) void prefetchQuery(read);
   };
 
   const warmLink = (event: Event) => warmTarget(event.target);
   warmTarget(document.activeElement);
 
-  const warmTabs = () => {
-    if (allowed()) void prefetchQuery(api.localManagedMachines);
+  // Every page's code, one at a time while nothing else happens, so opening one never waits for it.
+  const warmTabs = async () => {
+    if (!allowed()) return;
+    void prefetchQuery(api.localManagedMachines);
+    for (const view of hubs.flatMap(h => h.views)) {
+      if (!allowed()) return;
+      await view.load().catch(() => {});
+    }
   };
   const useIdle = typeof window.requestIdleCallback === "function";
-  const id = useIdle ? window.requestIdleCallback(warmTabs, { timeout: 1500 }) : window.setTimeout(warmTabs, 300);
+  const id = useIdle ? window.requestIdleCallback(() => void warmTabs(), { timeout: 1500 }) : window.setTimeout(() => void warmTabs(), 300);
 
   document.addEventListener("focusin", warmLink);
   document.addEventListener("pointerover", warmLink, { passive: true });

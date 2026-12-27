@@ -1,4 +1,4 @@
-// Package tailnet reads the tailnet from the tailscale CLI: which machines exist, their IPs, and
+// Package tailnet reads the tailnet from Tailscale on this machine: which machines exist, their IPs, and
 // whether Tailscale's control server sees them online.
 package tailnet
 
@@ -36,6 +36,8 @@ type Node struct {
 	// Expired means the login has already lapsed, so the machine is off the tailnet until someone logs in on it.
 	Expired bool
 	IsSelf  bool
+	// Path is the address this machine reaches the peer at directly, "" while relayed or idle.
+	Path string
 	// UserID is the Tailscale account the device is signed in with; a tagged device belongs to no one.
 	UserID int64
 	Tagged bool
@@ -66,7 +68,7 @@ func (s Status) SameOwner(peer Node) bool {
 // PeerByIP finds the peer with a Tailscale address.
 func (s Status) PeerByIP(ip string) (Node, bool) {
 	for _, p := range s.Peers {
-		if p.IP == ip {
+		if ip != "" && (p.IP == ip || p.IPv6 == ip) {
 			return p, true
 		}
 	}
@@ -99,7 +101,7 @@ type Source interface {
 	Status(ctx context.Context) (Status, error)
 }
 
-// CLI runs `tailscale status --json`.
+// CLI asks Tailscale's daemon, and runs `tailscale status --json` where the daemon can't be reached directly.
 type CLI struct{ Bin string }
 
 // Find locates the tailscale CLI.
@@ -134,6 +136,7 @@ type rawNode struct {
 	Expired      bool
 	UserID       int64
 	Tags         []string
+	CurAddr      string
 }
 
 func (c CLI) bin() (string, error) {
@@ -146,24 +149,20 @@ func (c CLI) bin() (string, error) {
 	return "", errNoTailscale
 }
 
-// statusWithin bounds one `tailscale status` run; a leader's fence budget counts on it.
+// statusWithin bounds one reading, the daemon and the CLI together; a leader's fence budget counts on it.
 const statusWithin = 10 * time.Second
 
-// Status implements Source. Callers that ask at the same time share one CLI run, and a good reading answers for
-// reuseWithin, so the service's leadership tick,
-// the dashboard and background jobs don't pile up processes on a loaded machine until the tick times out.
+// Status implements Source. Callers that ask at the same time share one reading, and a good one answers for
+// reuseWithin, so the service's leadership tick, the dashboard and background jobs don't pile up work on a
+// loaded machine until the tick times out.
 func (c CLI) Status(ctx context.Context) (Status, error) {
-	bin, err := c.bin()
-	if err != nil {
-		return Status{}, err
-	}
-	if st, ok := statusRuns.recent(bin); ok {
+	if st, ok := statusRuns.recent(c.Bin); ok {
 		return st, nil
 	}
-	f, first := statusRuns.join(bin)
+	f, first := statusRuns.join(c.Bin)
 	if first {
-		f.st, f.err = c.read(context.WithoutCancel(ctx), bin)
-		statusRuns.finish(bin, f)
+		f.st, f.err = c.read(context.WithoutCancel(ctx))
+		statusRuns.finish(c.Bin, f)
 	}
 	select {
 	case <-f.done:
@@ -173,19 +172,29 @@ func (c CLI) Status(ctx context.Context) (Status, error) {
 	}
 }
 
-// read retries a quick failure once: a busy CLI or local API is not a lost tailnet. A timeout is not retried.
-func (c CLI) read(ctx context.Context, bin string) (Status, error) {
-	st, err := c.statusOnce(ctx, bin)
-	var slow errStatusTimedOut
-	if err == nil || errors.As(err, &slow) || ctx.Err() != nil {
-		return st, err
-	}
-	return c.statusOnce(ctx, bin)
-}
-
-func (c CLI) statusOnce(ctx context.Context, bin string) (Status, error) {
+func (c CLI) read(ctx context.Context) (Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, statusWithin)
 	defer cancel()
+	if st, err := localStatus(ctx); err == nil {
+		return st, nil
+	}
+	bin, err := c.bin()
+	if err != nil {
+		return Status{}, err
+	}
+	return c.run(ctx, bin)
+}
+
+// run retries a quick failure once: a busy CLI or local API is not a lost tailnet. A timeout is not retried.
+func (c CLI) run(ctx context.Context, bin string) (Status, error) {
+	st, err := c.runOnce(ctx, bin)
+	if err == nil || ctx.Err() != nil {
+		return st, err
+	}
+	return c.runOnce(ctx, bin)
+}
+
+func (c CLI) runOnce(ctx context.Context, bin string) (Status, error) {
 	cmd := exec.CommandContext(ctx, bin, "status", "--json")
 	cmd.WaitDelay = time.Second
 	sysproc.Hide(cmd)
@@ -201,7 +210,7 @@ func (c CLI) statusOnce(ctx context.Context, bin string) (Status, error) {
 	return parse(out)
 }
 
-// errStatusTimedOut means the CLI didn't answer within statusWithin.
+// errStatusTimedOut means neither the daemon nor the CLI answered within statusWithin.
 type errStatusTimedOut struct{}
 
 func (errStatusTimedOut) Error() string {
@@ -255,6 +264,7 @@ func convert(r rawNode) Node {
 		Online:  r.Online,
 		Expired: r.Expired,
 		UserID:  r.UserID,
+		Path:    r.CurAddr,
 		Tagged:  len(r.Tags) > 0,
 	}
 	if r.LastSeen.Year() > 1 {

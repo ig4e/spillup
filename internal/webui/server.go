@@ -8,21 +8,26 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/darkyeg/spinup/internal/access"
 	"github.com/darkyeg/spinup/internal/api"
 	"github.com/darkyeg/spinup/internal/config"
 	"github.com/darkyeg/spinup/internal/doctor"
+	"github.com/darkyeg/spinup/internal/files"
 	"github.com/darkyeg/spinup/internal/logins"
 	"github.com/darkyeg/spinup/internal/mcp"
+	"github.com/darkyeg/spinup/internal/power"
 	"github.com/darkyeg/spinup/internal/proxy"
 	"github.com/darkyeg/spinup/internal/remoteweb"
 	"github.com/darkyeg/spinup/internal/skills"
 	"github.com/darkyeg/spinup/internal/sysinfo"
 	"github.com/darkyeg/spinup/internal/t3code"
 	"github.com/darkyeg/spinup/internal/tailnet"
+	"github.com/darkyeg/spinup/internal/tooluse"
 )
 
 // Backend is what the dashboard reads and changes; the command line implements it with the units its own commands use.
@@ -58,11 +63,21 @@ type Backend interface {
 	T3State(ctx context.Context) T3State
 	T3Phones(ctx context.Context) ([]t3code.Phone, error)
 	T3DesktopLink(ctx context.Context, machine string) (string, error)
-	T3Pair(ctx context.Context, label string) (string, error)
-	T3Link(ctx context.Context, url, code string) error
+	T3Pair(ctx context.Context, label string, lasts time.Duration) (t3code.Pairing, error)
+	// T3Links are who can reach this T3 Code, where it reaches, and until when.
+	T3Links(ctx context.Context) (t3code.Access, error)
+	T3CodeWaiting(ctx context.Context, id string) (bool, error)
+	T3Revoke(ctx context.Context, sessionID string) error
+	T3Unlink(ctx context.Context, environmentID string) error
+	T3Link(ctx context.Context, url, code, environmentID string) error
 	SyncT3(ctx context.Context) (string, error)
 	T3Setup(ctx context.Context) error
 	T3EnableLinking() error
+	SetT3Startup(context.Context, t3code.Startup) error
+
+	// T3Usage is T3 Code's own count of models and tokens here; ToolUse counts the tools and MCP servers agents ran.
+	T3Usage(ctx context.Context, since, until time.Time, zone string) (t3code.Usage, error)
+	ToolUse(ctx context.Context, days int) tooluse.Summary
 
 	// Apps are the AI apps installed here, for hints that fit this machine.
 	Apps() []App
@@ -82,14 +97,24 @@ type Backend interface {
 	SetAutoUpdate(auto bool) error
 	// SetAccess lets your devices open this dashboard over Tailscale, and the dashboard open terminals here.
 	SetAccess(devices, terminals bool) error
+	SetAccessPolicy(access.Policy) error
+	// SetDeviceHTTPS serves your devices with a certificate from Tailscale, once it has made one.
+	SetDeviceHTTPS(ctx context.Context, on bool) error
 	UpdateSystem(actionID string) error
 	// RestartService restarts the accounts service and the dashboard it hosts.
 	RestartService() error
 
 	// Remote desktop: this machine's Sunshine, Moonlight and moonlight-web, PINs for Sunshine, pairing the
 	// other machines, setting it up, and where moonlight-web answers.
-	RemoteClipboard(context.Context, uint32) (ClipboardText, error)
+	// AskDesktop asks the machine behind a moonlight-web host whether device may stream it: nil, or a *Refusal.
+	AskDesktop(ctx context.Context, hostID uint32, device string) error
+	RemoteClipboard(ctx context.Context, hostID uint32, device string) (ClipboardText, error)
+	SetRemoteClipboard(ctx context.Context, hostID uint32, device, text string) error
 	HostClipboard(context.Context, string) (ClipboardText, error)
+	SetHostClipboard(ctx context.Context, addr, text string) error
+	// OwnClipboard and SetOwnClipboard are for this machine streamed through its own dashboard (ErrThisMachine).
+	OwnClipboard(context.Context) (ClipboardText, error)
+	SetOwnClipboard(ctx context.Context, text string) error
 	RemoteState(ctx context.Context) RemoteState
 	SunshinePIN(ctx context.Context, pin, name, fromIP string) error
 	RemoteSync(ctx context.Context) (string, error)
@@ -100,6 +125,12 @@ type Backend interface {
 	SSHState(ctx context.Context) SSHState
 	SSHEnable(on bool, actionID string) error
 	SSHSync(ctx context.Context) (string, error)
+
+	// Power locks this machine's screen, puts it to sleep, restarts it or shuts it down.
+	Power(context.Context, power.Action) error
+	// Wake wakes another machine for device; WakeCall sends the call on this machine's networks.
+	Wake(ctx context.Context, device, machine string) error
+	WakeCall(cards []string) error
 
 	// Panel is the CLIProxyAPI behind a Management Center view: "shared" (holders only) or "own".
 	Panel(target string) (Panel, error)
@@ -130,12 +161,18 @@ type Server struct {
 	stats    *sysinfo.Sampler
 	tailnet  tailnetView
 	terms    terminals
+	gate     *access.Gate
+	share    files.Share
+	unlocks  unlocks
+	streams  streams
 }
 
 var dashboardChanges sync.Mutex
 
 func New(b Backend, token string) *Server {
-	return &Server{b: b, token: token, assets: assets(), stats: sysinfo.NewSampler(), changing: &dashboardChanges}
+	home, _ := os.UserHomeDir()
+	return &Server{b: b, token: token, assets: assets(), stats: sysinfo.NewSampler(), changing: &dashboardChanges,
+		gate: door(), share: files.Share{Dir: home}}
 }
 
 // reach says who may call a dashboard route: the browser signed in here, or the main machine's dashboard
@@ -150,7 +187,25 @@ const (
 )
 
 // localOnly routes never answer over the tailnet: they reveal keys, or need a browser on this machine.
-var localOnly = map[string]bool{"t3/desktop": true, "keys": true, "own/signin": true, "setup": true, "setup/preview": true, "setup/answer": true, "remote/setup": true, "update/fleet": true, "update/system": true, "ssh/enable": true, "settings/access": true}
+var localOnly = map[string]bool{
+	"POST t3/desktop":      true,
+	"GET keys":             true,
+	"GET own/signin":       true,
+	"POST own/signin":      true,
+	"GET setup":            true,
+	"POST setup":           true,
+	"GET setup/preview":    true,
+	"POST setup/answer":    true,
+	"POST remote/setup":    true,
+	"GET update/fleet":     true,
+	"POST update/system":   true,
+	"POST ssh/enable":      true,
+	"POST settings/access": true,
+	"POST settings/https":  true,
+	"POST access":          true,
+	"POST access/answer":   true,
+	"POST access/forget":   true,
+}
 
 func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	admit := s.needsSession
@@ -161,10 +216,10 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 		admit = func(h http.HandlerFunc) http.HandlerFunc { return h }
 	}
 	route := func(method, path string, h http.HandlerFunc) {
-		if from != browser && localOnly[path] {
+		if from != browser && localOnly[method+" "+path] {
 			return
 		}
-		mux.HandleFunc(method+" /api/"+path, admit(h))
+		mux.HandleFunc(method+" /api/"+path, admit(s.gated(from, method, path, h)))
 	}
 	add := func(method, path string, h http.HandlerFunc) {
 		if method == http.MethodPost {
@@ -213,11 +268,16 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 
 	read("t3", s.serveT3)
 	read("t3/phones", s.serveT3Phones)
+	read("t3/links", s.serveT3Links)
+	read("t3/pair/{id}", s.serveT3PairState)
+	change("t3/revoke", s.serveT3Revoke)
+	change("t3/unlink", s.serveT3Unlink)
 	change("t3/pair", s.serveT3Pair)
 	change("t3/desktop", s.serveT3Desktop)
 	change("t3/link", s.serveT3Link)
 	change("t3/sync", s.serveT3Sync)
 	change("t3/setup", s.serveT3Setup)
+	change("t3/startup", s.serveT3Startup)
 	change("t3/linking", s.serveT3Linking)
 
 	change("fix", s.serveFix)
@@ -228,19 +288,30 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 
 	if from == bridged {
 		route(http.MethodPost, "host/clipboard", s.serveHostClipboard)
+		route(http.MethodPost, "host/clipboard/write", s.serveSetHostClipboard)
 	} else {
 		route(http.MethodPost, "remote/clipboard", s.serveRemoteClipboard)
+		route(http.MethodPost, "remote/clipboard/write", s.serveSetRemoteClipboard)
+		route(http.MethodPost, "remote/open", s.serveRemoteOpen)
 	}
 	read("remote", s.serveRemoteState)
 	change("sunshine/pin", s.serveSunshinePin)
 	change("remote/sync", s.serveRemoteSync)
 	change("remote/setup", s.serveRemoteSetup)
 	change("processes/end", s.serveEndProcess)
+	read("processes/detail", s.serveProcess)
+	change("power", s.servePower)
+	change("machines/wake", s.serveWake)
+	if from == bridged {
+		change("machines/wake-call", s.serveWakeCall)
+	}
 	read("activity", s.serveActivity)
 	read("activity/jobs", s.serveJobs)
 	read("machines/history", s.serveHealthTimeline)
-	read("stats", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, s.stats.Stats()) })
+	read("stats", s.serveStats)
 	read("apps", s.serveApps)
+	read("t3/usage", s.serveT3Usage)
+	read("tools/usage", s.serveToolUse)
 	read("proxy/logins", s.serveProxyLogins)
 	read("accounts/quotas", s.serveSharedQuotas)
 
@@ -260,11 +331,14 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 	change("update/rollout", s.serveRollout)
 	change("update/auto", s.serveAutoUpdate)
 	change("settings/access", s.serveAccess)
+	change("settings/https", s.serveDeviceHTTPS)
+	s.accessRoutes(from, route)
+	s.fileRoutes(mux, from, route)
 	change("update/system", s.serveUpdateSystem)
 	change("restart", s.serveRestartService)
 
 	if from == bridged {
-		s.panelRoutes(mux, func(h http.HandlerFunc) http.HandlerFunc { return h })
+		s.panelRoutes(mux, func(h http.HandlerFunc) http.HandlerFunc { return h }, bridged)
 	}
 
 	unknown := func(w http.ResponseWriter, _ *http.Request) {
@@ -276,11 +350,11 @@ func (s *Server) apiRoutes(mux *http.ServeMux, from reach) {
 
 // panelRoutes serve CLIProxyAPI's Management Center: to the browser here, and to the main machine's
 // dashboard over the tailnet, so it shows each machine's own.
-func (s *Server) panelRoutes(mux *http.ServeMux, admit func(http.HandlerFunc) http.HandlerFunc) {
-	mux.HandleFunc("GET /cpa/{target}/{$}", admit(s.servePanelPage))
+func (s *Server) panelRoutes(mux *http.ServeMux, admit func(http.HandlerFunc) http.HandlerFunc, from reach) {
+	mux.HandleFunc("GET /cpa/{target}/{$}", admit(s.asks(from, access.Control, s.servePanelPage(from))))
 	for _, prefix := range panelAPIPrefixes {
 		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
-			mux.HandleFunc(method+" "+prefix, admit(s.servePanelAPI))
+			mux.HandleFunc(method+" "+prefix, admit(s.asks(from, access.Control, s.servePanelAPI)))
 		}
 	}
 }
@@ -293,12 +367,12 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) appMux(from reach, admit func(http.HandlerFunc) http.HandlerFunc) *http.ServeMux {
 	mux := http.NewServeMux()
 	s.apiRoutes(mux, from)
-	mux.HandleFunc("GET /api/remote/{machine}/{path...}", admit(s.serveRemote))
-	mux.HandleFunc("POST /api/remote/{machine}/{path...}", admit(s.serveRemote))
+	mux.HandleFunc("GET /api/remote/{machine}/{path...}", admit(s.asks(from, access.Dashboard, s.serveRemote)))
+	mux.HandleFunc("POST /api/remote/{machine}/{path...}", admit(s.asks(from, access.Dashboard, s.serveRemote)))
 
-	s.panelRoutes(mux, admit)
+	s.panelRoutes(mux, admit, from)
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-		mux.HandleFunc(method+" "+remoteweb.Prefix+"/", admit(s.serveRemoteWeb))
+		mux.HandleFunc(method+" "+remoteweb.Prefix+"/", admit(s.asks(from, access.Dashboard, s.serveRemoteWeb)))
 	}
 	mux.HandleFunc("GET /", s.serveApp)
 	return mux
@@ -356,11 +430,22 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeWithin(w, r, 64<<10, v)
+}
+
+// clipboardBody fits 64 KiB of text in which every byte is escaped.
+const clipboardBody = 6*64<<10 + 1024
+
+func decodeClipboard(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeWithin(w, r, clipboardBody, v)
+}
+
+func decodeWithin(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 	controller := http.NewResponseController(w)
 	if controller.SetReadDeadline(time.Now().Add(10*time.Second)) == nil {
 		defer controller.SetReadDeadline(time.Time{})
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := decoder.Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "bad request: "+err.Error())
 		return false

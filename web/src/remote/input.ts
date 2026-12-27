@@ -80,6 +80,30 @@ export class DesktopInput {
     this.write(view.buffer);
   }
 
+  /** Moves the pointer from where it is, as a trackpad does. */
+  move(dx: number, dy: number) {
+    const clamp = (n: number) => Math.max(-32767, Math.min(32767, Math.round(n)));
+    const x = clamp(dx), y = clamp(dy);
+    if (!x && !y) return;
+    const view = frame(7, 4);
+    view.setInt16(12, x);
+    view.setInt16(14, y);
+    this.write(view.buffer);
+  }
+
+  click(button: number) {
+    this.button(button, true);
+    this.button(button, false);
+  }
+
+  /** Presses keys together and lets go in reverse, such as Ctrl+C. */
+  chord(modifiers: number[], key: number, flags = 0) {
+    for (const m of modifiers) this.key(m, true, flags);
+    this.key(key, true, flags);
+    this.key(key, false, flags);
+    for (const m of [...modifiers].reverse()) this.key(m, false);
+  }
+
   scroll(delta: number, horizontal: boolean) {
     if (!delta) return;
     const steps = Math.round(Math.max(-32767, Math.min(32767, -delta)));

@@ -1,0 +1,207 @@
+/* What the page says stays plain: flat cards with aligned rows, so the glass above it has something to stand out from. */
+.card { border-radius: var(--card); background: var(--surface) }
+:root { --card: 26px }
+.group { margin-bottom: 32px }
+.group > h2 { padding: 0 16px 7px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--muted) }
+.group > footer { padding: 8px 16px 0; font-size: 13px; line-height: 1.4; color: var(--muted) }
+.group-list { border-radius: var(--card); background: var(--surface); overflow: hidden }
+.group-list > * + * { position: relative }
+.group-list > * + *::before { content: ""; position: absolute; top: 0; right: 16px; left: 16px; border-top: 0.5px solid var(--separator); pointer-events: none }
+.group-list > .group-row--icon:not(:first-child)::before { left: 60px }
+.group-row { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 14px; padding: 8px 16px; text-align: left; outline: none; font-size: 17px; letter-spacing: -0.022em; line-height: 1.3 }
+.group-row small { display: block; margin-top: 1px; font-size: 14px; line-height: 1.35; letter-spacing: -0.01em; color: var(--muted) }
+.group-row-text { min-width: 0; flex: 1 1 0 }
+.group-row-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.group-row--wrap .group-row-text > * { overflow: visible; overflow-wrap: break-word; white-space: normal }
+.group-row-value { min-width: 0; flex: none; max-width: 62%; overflow: hidden; color: var(--muted); text-align: right; text-overflow: ellipsis; white-space: nowrap }
+.battery { display: inline-flex; flex: none; align-items: center; gap: 5px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted) }
+.battery svg { width: 25px; height: 12px; overflow: visible }
+@media (min-width: 64rem) {
+  :root { --card: 16px }
+  .group { margin-bottom: 26px }
+  .group > h2 { padding: 0 14px 6px; font-size: 13px; color: var(--foreground) }
+  .group > footer { padding: 7px 14px 0; font-size: 12px }
+  .group-row { min-height: 44px; gap: 12px; padding: 6px 14px; font-size: 13.5px; letter-spacing: -0.008em }
+  .group-row small { font-size: 12px; letter-spacing: 0 }
+  .group-list > * + *::before { right: 14px; left: 14px }
+  .group-list > .group-row--icon:not(:first-child)::before { left: 56px }
+}
+:is(a, button).group-row { transition: background-color 0.15s }
+:is(a, button).group-row:is(:hover, :focus-visible) { background: var(--surface-hover) }
+:is(a, button).group-row:active { background: var(--surface-tertiary) }
+
+/* What a row says about now, such as "Checking…": the mark and the words share one middle. */
+.waiting { display: flex; align-items: center; gap: 10px; color: var(--muted) }
+.pane { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 56px 24px; text-align: center; color: var(--muted); font-size: 15px }
+.pane h2 { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; color: var(--foreground) }
+.pane p { max-width: 26rem }
+/* The state of a whole page, over its details: a mark, a verdict and the one thing to do. */
+.verdict { display: flex; min-height: 236px; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 32px; padding: 28px 24px; border-radius: var(--card); background: var(--surface); text-align: center }
+.verdict h2 { margin-top: 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2 }
+.verdict p { margin-top: 5px; font-size: 14px; color: var(--muted) }
+.verdict > .flat { margin-top: 18px }
+
+/* Where the user is choosing among a few: the thumb slides, the words stay. */
+.segments { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 36px; padding: 2px; border-radius: 999px; background: var(--fill) }
+.segments > span { position: absolute; inset-block: 2px; left: 2px; width: calc((100% - 4px) / var(--count)); translate: calc(var(--at) * 100%); border-radius: 999px; background: var(--segment); box-shadow: 0 1px 4px rgb(0 0 0 / 0.12); transition: translate 0.35s cubic-bezier(0.3, 1.25, 0.5, 1) }
+.segments button { position: relative; min-width: 0; padding: 0 14px; overflow: hidden; border-radius: 999px; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; outline: none }
+.segments button[aria-checked="true"] { font-weight: 600 }
+.segments button:focus-visible { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 60%, transparent) }
+@media (min-width: 64rem) { .segments { height: 30px } .segments button { font-size: 13px } }
+
+/* A pull-down at rest is only its words; it turns to glass while it's open. */
+.pulldown { display: inline-flex; max-width: 13rem; min-height: 36px; align-items: center; gap: 5px; margin-right: -8px; padding: 0 8px; border-radius: 999px; color: var(--muted); font-size: inherit; outline: none; white-space: nowrap }
+.pulldown > span { overflow: hidden; text-overflow: ellipsis }
+.pulldown svg { width: 15px; height: 15px; flex: none }
+.pulldown--more { width: 36px; justify-content: center; padding: 0 } .pulldown--more svg { width: 18px; height: 18px }
+.pulldown:is(:hover, :focus-visible):not(:disabled) { background: var(--fill); color: var(--foreground) }
+.pulldown:disabled { opacity: 0.5 }
+
+.flat { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; font-weight: 590; white-space: nowrap; outline: none; user-select: none; -webkit-user-select: none; transition: background-color 0.15s, transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.15s }
+.flat:active:not(:disabled) { transform: scale(0.96) }
+.flat:disabled { opacity: 0.45 }
+.flat:focus-visible { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 60%, transparent) }
+.flat--sm { height: 32px; padding-inline: 14px; font-size: 13px }
+.flat--md { height: 38px; padding-inline: 18px; font-size: 14px }
+.flat--lg { height: 48px; padding-inline: 24px; font-size: 16px }
+.flat--icon { padding: 0 }
+.flat--sm.flat--icon { width: 32px } .flat--md.flat--icon { width: 38px } .flat--lg.flat--icon { width: 48px }
+.flat--primary { background: var(--accent); color: white }
+.flat--danger { background: color-mix(in oklab, var(--danger) 16%, transparent); color: var(--danger) }
+.flat--secondary { background: var(--fill); color: var(--foreground) }
+.flat--secondary:hover:not(:disabled) { background: var(--fill-strong) }
+.flat--plain { background: transparent; color: var(--muted) }
+.flat--plain:hover:not(:disabled) { background: var(--fill) }
+.flat svg { width: 16px; height: 16px; flex: none }
+
+.round-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; outline: none }
+.round-icon svg { width: 15px; height: 15px }
+.round-icon:disabled { opacity: 0.3; pointer-events: none }
+.round-icon:hover { background: var(--fill) }
+.round-icon:focus-visible { box-shadow: 0 0 0 2px var(--accent) }
+@media (pointer: coarse) { .round-icon { width: 38px; height: 38px } }
+
+.field { min-height: 42px; padding: 9px 13px; border: 0; border-radius: 13px; background: var(--fill); color: inherit; font-size: 16px; outline: none }
+.field::placeholder { color: var(--muted) }
+.field:focus-visible { box-shadow: 0 0 0 2.5px color-mix(in oklab, var(--accent) 60%, transparent) }
+
+.progress-line { position: relative; height: 5px; overflow: hidden; border-radius: 999px; background: var(--track) }
+.progress-line > span { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform-origin: left; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) }
+.progress-line--success > span { background: var(--success) }
+.progress-line--danger > span { background: var(--danger) }
+.progress-line--open > span { width: 38%; animation: sweep 1.25s ease-in-out infinite }
+
+.spinner { position: relative; display: inline-block; flex: none; width: 1em; height: 1em; font-size: 18px; opacity: 0.75 }
+.spinner i { position: absolute; left: 46%; top: 0; width: 8%; height: 28%; border-radius: 9px; background: currentColor; transform-origin: 50% 178%; animation: spoke 0.9s linear infinite }
+
+.skeleton { border-radius: 8px; background: var(--fill); animation: breathe 1.6s ease-in-out infinite alternate }
+
+.step-mark { position: relative; width: 18px; height: 18px; flex: none; border-radius: 50%; border: 2px solid var(--fill-strong) }
+.step-mark--done { border-color: var(--success); background: var(--success) }
+.step-mark--done::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid white; border-width: 0 2px 2px 0; rotate: 42deg }
+.step-mark--now { border-top-color: var(--accent); animation: turn 0.8s linear infinite }
+.step-mark--failed { border-color: var(--danger); background: var(--danger) }
+
+.key-bar { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 10px; background: var(--surface-tertiary); color: var(--foreground) }
+.key-bar button { display: grid; place-items: center; flex: none; min-width: 42px; height: 38px; padding-inline: 11px; border-radius: 9px; background: var(--surface); font-size: 14px; white-space: nowrap; user-select: none; -webkit-user-select: none; touch-action: manipulation }
+.key-bar button:active, .key-bar button[aria-pressed="true"] { background: var(--accent); color: white }
+.key-bar svg { width: 18px; height: 18px }
+
+/* Widgets sit on a fixed grid, as on a Home Screen: what is in one never changes its size. */
+.board { --cell: 168px; position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--cell); grid-auto-flow: dense; gap: 14px; margin-bottom: 32px }
+.widget { position: relative; min-width: 0; border-radius: 26px; background: var(--surface); outline: none; transition: scale 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), box-shadow 0.25s; -webkit-touch-callout: none }
+.widget--m { grid-column: span 2 }
+.widget--l { grid-column: span 2; grid-row: span 2 }
+.widget:has(> .widget-body > .widget-link:active) { scale: 0.98 }
+.widget-body { position: relative; display: flex; flex-direction: column; height: 100%; padding: 16px; overflow: hidden; border-radius: inherit }
+.widget-link { position: absolute; inset: 0; border-radius: inherit; outline: none }
+.widget-link:focus-visible { box-shadow: inset 0 0 0 3px var(--accent) }
+/* The whole widget is the link, so only what has its own press rises above it. */
+.widget-body > :not(.widget-link) { position: relative; pointer-events: none }
+.widget-body > :not(.widget-link) :is(a, button) { pointer-events: auto }
+.widget-head { display: flex; height: 18px; flex: none; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 13px; line-height: 18px }
+.widget-head h2 { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap }
+.widget-head > span { flex: none; color: var(--muted); font-variant-numeric: tabular-nums }
+.widget-foot { margin-top: auto; min-width: 0 }
+.widget-foot > b, .widget-foot > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.widget-foot > b { font-size: 21px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.2; font-variant-numeric: tabular-nums }
+.widget-foot > b.figure { font-size: 32px; letter-spacing: -0.035em; line-height: 1.1 }
+.widget-foot > small { margin-top: 2px; font-size: 13px; line-height: 1.3; color: var(--muted) }
+.widget-list { display: flex; flex-direction: column; min-height: 0; margin: 0 }
+.widget-list > li { display: flex; flex: none; height: 27px; align-items: center; gap: 9px; font-size: 13px; white-space: nowrap }
+.widget-list > li > span:not(.tile, .dot, .battery) { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis }
+.widget-list > li > svg { width: 15px; height: 15px; flex: none; color: var(--muted) }
+.widget-list--tall > li { height: 50px; gap: 12px; font-size: 14px }
+.widget-list--tall > li + li { border-top: 0.5px solid var(--separator) }
+.widget-list small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis }
+.widget-list em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums }
+.board--editing .widget { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; animation: jiggle 0.28s ease-in-out infinite alternate }
+.board--editing .widget:nth-child(2n) { animation-delay: -0.14s; animation-duration: 0.32s }
+.board--editing .widget:focus-visible { box-shadow: 0 0 0 3px var(--accent) }
+.board--editing .widget--dragging { z-index: 2; cursor: grabbing; animation: none; scale: 1.05; box-shadow: var(--float) }
+.widget-remove { position: absolute; left: -7px; top: -7px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--segment); box-shadow: 0 1px 5px rgb(0 0 0 / 0.25) }
+.widget-remove svg { width: 15px; height: 15px }
+.widget-resize { position: absolute; right: -4px; bottom: -4px; width: 40px; height: 40px }
+.widget-resize::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; border: solid var(--muted); border-width: 0 5px 5px 0; border-bottom-right-radius: 24px }
+@media (width < 22.5rem) { .board { --cell: 152px; gap: 10px } }
+@media (min-width: 64rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)) } .widget { border-radius: 22px } }
+
+.shortcuts { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 9px; margin: -6px }
+.shortcuts button { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 9px 12px; border-radius: 17px; color: #fff; text-align: left; font-size: 13px; font-weight: 600; outline: none; transition: scale 0.2s }
+.shortcuts button:active { scale: 0.96 }
+.shortcuts button:focus-visible { box-shadow: 0 0 0 3px var(--accent) }
+.shortcuts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.shortcuts svg { width: 19px; height: 19px }
+.gauges { display: flex; flex: 1; align-items: center; justify-content: space-around; gap: 8px }
+.gauge { display: grid; min-width: 0; justify-items: center; font-variant-numeric: tabular-nums }
+.gauge > b { margin-top: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2 }
+.gauge > small { max-width: 100%; overflow: hidden; font-size: 12px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap }
+.dial > :not(.dial-arc):is(svg) { width: 38%; height: 38%; }
+
+.graph { position: relative; min-height: 0; flex: 1; margin: 0; touch-action: pan-y }
+.graph > svg { position: absolute; inset: 0; width: 100%; height: 100% }
+.graph-line { position: absolute; inset-block: 0; width: 1px; background: var(--muted); opacity: 0.5 }
+.graph figcaption { position: absolute; top: 2px; display: grid; gap: 1px; translate: -50%; padding: 5px 9px; border-radius: 9px; background: var(--overlay); box-shadow: var(--float); font-size: 11px; line-height: 1.4; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums }
+.graph figcaption span { color: var(--muted) }
+.graph figcaption b { display: flex; align-items: center; gap: 5px; font-weight: 600 }
+.graph figcaption b i { width: 7px; height: 7px; border-radius: 2px }
+
+.dial { position: relative; display: grid; place-items: center; aspect-ratio: 1; flex: none }
+.dial svg.dial-arc { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg }
+.dial circle { fill: none; stroke-linecap: round }
+.dial .dial-track { stroke: var(--track) }
+.dial .dial-value { stroke: var(--ring, var(--accent)); transition: stroke-dashoffset 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) }
+
+.usage-chart { display: flex; min-height: 0; flex: 1; flex-direction: column; margin: 0 }
+.usage-plot { position: relative; display: flex; min-height: 0; flex: 1; align-items: flex-end; border-bottom: 1px solid var(--separator) }
+.usage-day { display: flex; flex: 1; min-width: 0; height: 100%; align-items: flex-end; justify-content: center; padding-inline: 1px; outline: none }
+.usage-day > span { display: flex; flex-direction: column; gap: 2px; width: min(100%, 26px); min-height: 0; transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) }
+.usage-day i { display: block; flex-basis: 0; min-height: 1px }
+.usage-day i:first-child { border-radius: 4px 4px 0 0 }
+.usage-plot:has([data-on]) .usage-day:not([data-on]) { opacity: 0.4 }
+.usage-axis { display: flex; height: 16px; flex: none; margin-top: 4px; font-size: 11px; line-height: 16px; color: var(--muted) }
+.usage-axis span { display: flex; flex: 1; min-width: 0; justify-content: center; white-space: nowrap }
+.usage-legend { display: flex; flex: none; flex-wrap: wrap; align-content: flex-start; gap: 2px 14px; height: 38px; margin-top: 8px; overflow: hidden; font-size: 12px; line-height: 18px }
+.usage-legend span { display: inline-flex; align-items: center; gap: 5px }
+.usage-legend i { width: 8px; height: 8px; border-radius: 3px }
+.usage-legend b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums }
+.ranking > li { gap: 10px }
+.ranking > li > i { flex: none; width: 28%; height: 6px; border-radius: 9px; background: var(--track); overflow: hidden }
+.ranking > li > i > u { display: block; height: 100%; border-radius: inherit; transform-origin: left; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) }
+.ranking > li > em { width: 3.6em; text-align: right }
+
+.link-tree { margin: 0; padding: 14px 8px }
+.link-node { position: absolute; display: grid; justify-items: center; gap: 6px; width: 30%; translate: -50% -24px; text-align: center; font-size: 12px; font-weight: 600; line-height: 1.2 }
+.link-node > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.gauges--grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: space-evenly; justify-items: center }
+.link-node > span:last-child { display: block }
+
+.code { max-width: 100%; max-height: 45dvh; margin: 0; padding: 12px 14px; overflow: auto; border-radius: 16px; background: var(--fill); font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere }
+.host-card { min-width: 0; padding: 18px; border-radius: var(--card); background: var(--surface) }
+/* What fills the rest of the window: a terminal, or another program's page. */
+.full-frame { min-height: 0; width: 100%; flex: 1; margin-bottom: 12px; overflow: hidden; border: 0; border-radius: var(--card); background: var(--surface) }
+.tabs { display: flex; flex: none; gap: 8px; margin: 0 calc(var(--gutter) * -1) 10px; padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none }
+.tab { display: flex; flex: 1 0 auto; max-width: 260px; height: 36px; align-items: center; justify-content: space-between; border-radius: 999px; background: var(--fill); color: var(--muted); font-size: 14px }
+.tab > button:first-child { display: flex; min-width: 0; height: 100%; flex: 1; align-items: center; gap: 8px; padding-left: 8px; outline: none }
+.tab[data-on] { background: var(--fill-strong); color: var(--foreground); font-weight: 600 }
+.tab:has(button:focus-visible) { box-shadow: 0 0 0 2px var(--accent) }

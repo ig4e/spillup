@@ -7,15 +7,16 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
-	"github.com/darkyeg/spinup/internal/api"
-	"github.com/darkyeg/spinup/internal/config"
+	"github.com/darkyeg/spinup/internal/access"
 	"github.com/darkyeg/spinup/internal/remoteweb"
 	"github.com/darkyeg/spinup/internal/sunshine"
 	"github.com/darkyeg/spinup/internal/sysproc"
@@ -25,89 +26,188 @@ import (
 
 const clipboardLimit = 64 << 10
 
-func (cliBackend) RemoteClipboard(ctx context.Context, id uint32) (webui.ClipboardText, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	defer cancel()
-	var out webui.ClipboardText
-	var name string
+// remoteHostName is the machine behind a moonlight-web host, or "" for one spillup didn't pair.
+func remoteHostName(id uint32) string {
 	for machine, known := range loadRemoteHosts() {
 		if known == id {
-			name = machine
-			break
+			return machine
 		}
 	}
+	return ""
+}
+
+// AskDesktop leaves a host spillup didn't pair to its own Sunshine, and a machine too old to be asked to its pairing.
+func (cliBackend) AskDesktop(ctx context.Context, hostID uint32, device string) error {
+	name := remoteHostName(hostID)
 	if name == "" {
-		return out, errors.New("select a machine paired by Spillup")
+		return nil
 	}
-	h, err := (remoteweb.Client{Port: remotePort()}).Host(ctx, id)
+	if self, err := selfName(ctx); err == nil && self == name {
+		return webui.ErrThisMachine
+	}
+	var status bridgeError
+	err := bridgeAs(ctx, device, name, http.MethodPost, "access/ask", map[string]access.Capability{"capability": access.Desktop}, nil)
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return nil
+	}
+	return err
+}
+
+func selfName(ctx context.Context) (string, error) {
+	st, err := (tailnet.CLI{Bin: tailscaleBin()}).Status(ctx)
+	return st.Self.Name, err
+}
+
+// streamedMachine is the machine a clipboard call is for, once a stream to it is running.
+func streamedMachine(ctx context.Context, hostID uint32) (string, error) {
+	name := remoteHostName(hostID)
+	if name == "" {
+		return "", errors.New("select a machine paired by Spillup")
+	}
+	h, err := (remoteweb.Client{Port: remotePort()}).Host(ctx, hostID)
 	if err != nil {
-		return out, err
+		return "", err
 	}
 	if h.Paired != "Paired" || h.State != "Busy" {
-		return out, errors.New("start a stream to this paired machine before copying")
+		return "", errors.New("start a stream to this machine before using its clipboard")
 	}
-	cfg, err := config.Load()
-	if err != nil {
-		return out, err
+	self, err := selfName(ctx)
+	if err == nil && self == name {
+		return "", webui.ErrThisMachine
 	}
-	s, err := config.LoadSecrets(cfg)
-	if err != nil {
-		return out, err
-	}
-	ts, err := (tailnet.CLI{Bin: cfg.Tailscale}).Status(ctx)
-	if err != nil {
-		return out, err
-	}
-	base, err := verifiedFleetPeer(ctx, ts, name, cfg.Port, s.APIKey)
-	if err != nil {
-		return out, errors.New("the paired machine could not verify its Spillup identity")
-	}
-	err = (api.Client{HTTP: directMachineClient, APIKey: s.APIKey, MaxResponseBytes: 6*clipboardLimit + 1024}).Post(ctx, base+webui.BridgePrefix+"/api/host/clipboard", struct{}{}, &out)
+	return name, err
+}
+
+const clipboardWithin = 25 * time.Second
+
+func (cliBackend) RemoteClipboard(ctx context.Context, hostID uint32, device string) (webui.ClipboardText, error) {
+	ctx, cancel := context.WithTimeout(ctx, clipboardWithin)
+	defer cancel()
+	name, err := streamedMachine(ctx, hostID)
 	if err != nil {
 		return webui.ClipboardText{}, err
 	}
+	var out webui.ClipboardText
+	if err := bridgeAs(ctx, device, name, http.MethodPost, "host/clipboard", struct{}{}, &out); err != nil {
+		return webui.ClipboardText{}, err
+	}
 	if len(out.Text) > clipboardLimit {
-		return webui.ClipboardText{}, errors.New("clipboard text exceeds 64 KiB")
+		return webui.ClipboardText{}, errClipboardTooBig
 	}
 	return out, nil
 }
 
-var clipboardRead sync.Mutex
+func (cliBackend) SetRemoteClipboard(ctx context.Context, hostID uint32, device, text string) error {
+	ctx, cancel := context.WithTimeout(ctx, clipboardWithin)
+	defer cancel()
+	if err := plainText(text); err != nil {
+		return err
+	}
+	name, err := streamedMachine(ctx, hostID)
+	if err != nil {
+		return err
+	}
+	return bridgeAs(ctx, device, name, http.MethodPost, "host/clipboard/write", webui.ClipboardText{Text: text}, nil)
+}
+
+var clipboardBusy sync.Mutex
+
+// withClipboard keeps one job at the clipboard at a time.
+func withClipboard(do func() error) error {
+	if !clipboardBusy.TryLock() {
+		return errors.New("the host's clipboard is busy; try again in a moment")
+	}
+	defer clipboardBusy.Unlock()
+	return do()
+}
 
 func (cliBackend) HostClipboard(ctx context.Context, addr string) (webui.ClipboardText, error) {
-	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
-	defer cancel()
-	var out webui.ClipboardText
-	cfg, err := config.Load()
-	if err != nil || !cfg.DeviceAccess {
-		return out, errors.New("device access is off on the host")
+	if err := mayUseClipboard(ctx, addr); err != nil {
+		return webui.ClipboardText{}, err
 	}
-	st, err := (tailnet.CLI{Bin: cfg.Tailscale}).Status(ctx)
+	return cliBackend{}.OwnClipboard(ctx)
+}
+
+func (cliBackend) SetHostClipboard(ctx context.Context, addr, text string) error {
+	if err := mayUseClipboard(ctx, addr); err != nil {
+		return err
+	}
+	return cliBackend{}.SetOwnClipboard(ctx, text)
+}
+
+func (cliBackend) OwnClipboard(ctx context.Context) (out webui.ClipboardText, err error) {
+	err = withClipboard(func() error {
+		out.Text, err = desktopClipboard(ctx)
+		return err
+	})
+	return out, err
+}
+
+func (cliBackend) SetOwnClipboard(ctx context.Context, text string) error {
+	if err := plainText(text); err != nil {
+		return err
+	}
+	return withClipboard(func() error { return setDesktopClipboard(ctx, text) })
+}
+
+// mayUseClipboard admits only the machine that is streaming this one now.
+func mayUseClipboard(ctx context.Context, addr string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	st, err := (tailnet.CLI{Bin: tailscaleBin()}).Status(ctx)
 	if err != nil {
-		return out, err
+		return err
 	}
 	ip, _, _ := net.SplitHostPort(addr)
 	peer, ok := st.PeerByIP(ip)
 	if !ok || !st.Running || !st.SameOwner(peer) || !peer.Online || peer.Expired {
-		return out, errors.New("clipboard access requires a device on your Tailscale account")
+		return errors.New("clipboard access requires a device on your Tailscale account")
 	}
 	data, err := os.ReadFile(sunshineLoginPath())
 	if err != nil {
-		return out, errors.New("Sunshine is not configured by Spillup")
+		return errors.New("Sunshine is not configured by Spillup")
 	}
 	var login sunshine.Login
 	if json.Unmarshal(data, &login) != nil || login.Password == "" {
-		return out, errors.New("Sunshine login is unavailable")
+		return errors.New("Sunshine login is unavailable")
 	}
-	if err := sunshine.ClipboardPeer(ctx, login, peer.Name); err != nil {
-		return out, err
+	return sunshine.ClipboardPeer(ctx, login, peer.Name)
+}
+
+var errClipboardTooBig = errors.New("clipboard text exceeds 64 KiB")
+
+func plainText(text string) error {
+	switch {
+	case len(text) > clipboardLimit:
+		return errClipboardTooBig
+	case !utf8.ValidString(text) || strings.IndexByte(text, 0) >= 0:
+		return errors.New("only plain text can be copied")
 	}
-	if !clipboardRead.TryLock() {
-		return out, errors.New("a host clipboard read is already running")
+	return nil
+}
+
+func writeClipboard(ctx context.Context, text string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", `$ErrorActionPreference='Stop';$r=New-Object IO.StreamReader([Console]::OpenStandardInput(),(New-Object Text.UTF8Encoding($false)));$t=$r.ReadToEnd();if($t){Set-Clipboard -Value $t}else{Set-Clipboard -Value $null}`)
+	case "darwin":
+		cmd = exec.CommandContext(ctx, "/usr/bin/pbcopy")
+		cmd.Env = append(os.Environ(), "LC_CTYPE=UTF-8")
+	default:
+		if os.Getenv("WAYLAND_DISPLAY") != "" {
+			cmd = exec.CommandContext(ctx, "wl-copy", "--type", "text/plain;charset=utf-8")
+		} else {
+			cmd = exec.CommandContext(ctx, "xclip", "-selection", "clipboard", "-in")
+		}
 	}
-	defer clipboardRead.Unlock()
-	value, err := desktopClipboard(ctx)
-	return webui.ClipboardText{Text: value}, err
+	sysproc.Hide(cmd)
+	cmd.WaitDelay = time.Second
+	cmd.Stdin = strings.NewReader(text)
+	if err := cmd.Run(); err != nil {
+		return errors.New("the host desktop session didn't take the text")
+	}
+	return nil
 }
 
 func readClipboard(ctx context.Context) (string, error) {
@@ -140,7 +240,7 @@ func readClipboard(ctx context.Context) (string, error) {
 	_ = pipe.Close()
 	waitErr := cmd.Wait()
 	if len(data) > clipboardLimit {
-		return "", errors.New("clipboard text exceeds 64 KiB")
+		return "", errClipboardTooBig
 	}
 	if err != nil || waitErr != nil {
 		return "", errors.New("no text clipboard is available in the host desktop session")

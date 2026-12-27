@@ -162,21 +162,22 @@ func packagesSection(ctx context.Context) doctor.Section {
 	s := doctor.Section{Title: "Packages"}
 	results, err := packageManager().Plan(ctx)
 	if err != nil {
-		s.Checks = append(s.Checks, doctor.Check{ID: "packages.plan", Level: doctor.Fail, Label: err.Error(), Fix: "spinup packages plan"})
+		s.Checks = append(s.Checks, doctor.Check{ID: "packages.plan", Level: doctor.Fail, Label: err.Error(), Fix: "spinup packages plan", Action: &doctor.Action{Kind: doctor.Page, Label: "Show Skills", Target: "/skills"}})
 		return s
 	}
 	for _, r := range results {
 		level := doctor.Fail
 		fix := "spinup packages sync"
+		action := &doctor.Action{Kind: doctor.Run, Label: "Fix", Target: fix}
 		if r.Action == packages.Ready {
 			level = doctor.OK
-			fix = ""
+			fix, action = "", nil
 		}
 		if r.Action == packages.Disabled {
 			level = doctor.Warn
-			fix = ""
+			fix, action = "", &doctor.Action{Kind: doctor.Page, Label: "Show Skills", Target: "/skills"}
 		}
-		s.Checks = append(s.Checks, doctor.Check{ID: "packages.plan", Level: level, Label: fmt.Sprintf("%s %s: %s %s", r.Source, r.Target, r.Action, r.Detail), Fix: fix})
+		s.Checks = append(s.Checks, doctor.Check{ID: "packages.plan", Level: level, Label: fmt.Sprintf("%s %s: %s %s", r.Source, r.Target, r.Action, r.Detail), Fix: fix, Action: action})
 	}
 	return s
 }

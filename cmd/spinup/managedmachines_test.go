@@ -18,6 +18,7 @@ import (
 )
 
 func TestManagedMachinesVerifyServiceBeforeSendingAKeyAndKeepWorkers(t *testing.T) {
+	t.Setenv("SPINUP_HOME", t.TempDir())
 	const key = "test-common-key"
 	var challenges, overviews atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +77,7 @@ func TestManagedMachinesVerifyServiceBeforeSendingAKeyAndKeepWorkers(t *testing.
 }
 
 func TestDiscoveryCoalescesRequestsAndWaitRespectsContext(t *testing.T) {
+	t.Setenv("SPINUP_HOME", t.TempDir())
 	var c discoveryCache[string, int]
 	var calls atomic.Int32
 	started := make(chan struct{})

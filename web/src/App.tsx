@@ -1,533 +1,220 @@
-import { Alert, Dropdown, Label, Spinner, Toast, Tooltip } from "@heroui/react";
-import {
-  Activity,
-  ChevronsUpDown,
-  Ellipsis,
-  CloudOff,
-  Gauge,
-  Search,
-  KeyRound,
-  LogIn,
-  MonitorSmartphone,
-  SquareTerminal,
-  Network,
-  PanelLeft,
-  Plug,
-  Server,
-  Settings,
-  Share2,
-  Sparkles,
-  Stethoscope,
-  Waypoints,
-  type LucideIcon,
-} from "lucide-react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { CloudOff, Ellipsis, MonitorSmartphone, Search } from "lucide-react";
+import { Component, lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { GlassSurfaceProvider } from "@/components/liquid-glass/glass-surface";
+import { GlassTabBar } from "@/components/liquid-glass/glass-tab-bar";
+import { AccessRequests, ApprovalDialog } from "./components/Approval";
 import { BrandTile } from "./components/brand";
 import { Button } from "./components/Button";
-import { BackAction, Dot, Group, LargeTitle, Row, holdName, openPage, pageHref, type Tint } from "./components/ui";
-import { api, ApiError, currentRemote, setRemote } from "./lib/api";
+import { BackAction, PageBar, PlaceContext } from "./components/PageBar";
+import { ProgressLine, Spinner } from "./components/Progress";
+import { Sidebar } from "./components/Sidebar";
+import { Spotlight, spotlight } from "./components/Spotlight";
+import { Group, GroupSkeleton, Row } from "./components/ui";
+import { api, ApiError, currentRemote, setRemote, syncRemote } from "./lib/api";
+import { canGoBack, navigate, useBusy, useDesktop, usePath, useQuery, useRemote } from "./lib/hooks";
+import { useLook, type Look } from "./lib/look";
+import { findView, shownSections, tabHubs, viewShows } from "./lib/nav";
+import { OverviewContext, useOverview } from "./lib/overview";
 import { startNavigationPreload } from "./lib/preload";
-import { canGoBack, navigate, useBusy, usePath, useQuery, useRemote, type Query } from "./lib/hooks";
-import type { Machines, Overview } from "./lib/types";
-import { AccountsPage } from "./pages/Accounts";
-import { ActivityPage } from "./pages/Activity";
-import { DoctorPage } from "./pages/Doctor";
-import { MachinesPage } from "./pages/Machines";
-import { OverviewPage } from "./pages/Overview";
-import { ProxyPage } from "./pages/Proxy";
-import { RemotePage } from "./pages/Remote";
-import { TerminalPage } from "./pages/Terminal";
-import { SettingsPage } from "./pages/Settings";
-import { SignInPage } from "./pages/SignIn";
-import { SkillsPage } from "./pages/Skills";
-import { MCPPage } from "./pages/MCP";
-import { T3Page } from "./pages/T3";
-import { TailscalePage } from "./pages/Tailscale";
+import { aboutOneMachine } from "./lib/scope";
+import { toaster } from "./lib/toast";
 
-const OverviewContext = createContext<Query<Overview> | null>(null);
+const Toaster = lazy(() => import("@/components/liquid-glass/glass-toast").then(m => ({ default: m.GlassToaster })));
 
-export function useOverview() {
-  const q = useContext(OverviewContext);
-  if (!q) throw new Error("useOverview outside the app");
-  return q;
-}
-
-interface Page {
-  path: string;
-  label: string;
-  icon: LucideIcon;
-  color: Tint;
-  /** A brand whose mark replaces the icon, for integrations. */
-  brand?: string;
-  page: () => React.ReactNode;
-  /** Full-bleed pages use the whole window, for embedded dashboards. */
-  bleed?: boolean;
-  /** Tabs get their own button in the phone's tab bar; every other page is listed under More. */
-  tab?: boolean;
-  /** shows hides the page while it has nothing to offer, such as Sign-In while only the main machine keeps logins. */
-  shows?: (o: Overview) => boolean;
-}
-
-type Section = { title: string; pages: Page[] };
-
-const sections: Section[] = [
-  {
-    title: "Fleet",
-    pages: [
-      { path: "/", label: "Overview", icon: Gauge, color: "blue", page: OverviewPage, tab: true },
-      { path: "/machines", label: "Machines", icon: Network, color: "green", page: MachinesPage, tab: true },
-      { path: "/activity", label: "Activity", icon: Activity, color: "teal", page: ActivityPage, bleed: true, tab: true },
-      { path: "/desktop", label: "Remote", icon: MonitorSmartphone, color: "indigo", page: RemotePage, bleed: true },
-      { path: "/terminal", label: "Terminal", icon: SquareTerminal, color: "graphite", page: TerminalPage, bleed: true, shows: (o) => o.settings.terminals !== false },
-    ],
-  },
-  {
-    title: "Accounts",
-    pages: [
-      { path: "/accounts", label: "Accounts", icon: KeyRound, color: "orange", page: AccountsPage },
-      { path: "/sign-in", label: "Sign-In", icon: LogIn, color: "pink", page: SignInPage, shows: (o) => !o.service?.hub_only },
-      { path: "/proxy", label: "CLIProxyAPI", icon: Server, color: "teal", page: ProxyPage, bleed: true },
-    ],
-  },
-  {
-    title: "Integrations",
-    pages: [
-      { path: "/t3", label: "T3 Code", icon: Share2, color: "indigo", brand: "t3", page: T3Page },
-      { path: "/tailscale", label: "Tailscale", icon: Waypoints, color: "graphite", brand: "tailscale", page: TailscalePage },
-    ],
-  },
-  {
-    title: "Agents",
-    pages: [
-      { path: "/skills", label: "Skills", icon: Sparkles, color: "purple", page: SkillsPage },
-      { path: "/mcp", label: "MCP Servers", icon: Plug, color: "blue", page: MCPPage },
-    ],
-  },
-  {
-    title: "System",
-    pages: [
-      { path: "/doctor", label: "Doctor & Updates", icon: Stethoscope, color: "red", page: DoctorPage },
-      { path: "/settings", label: "Settings", icon: Settings, color: "gray", page: SettingsPage },
-    ],
-  },
-];
-
-const pages = sections.flatMap((s) => s.pages);
+const Messages = () => useSyncExternalStore(toaster.subscribe, toaster.wanted) ? <Suspense><Toaster gather={false} /></Suspense> : null;
 
 const MORE = "/more";
-const morePage: Page = { path: MORE, label: "More", icon: Ellipsis, color: "gray", page: MorePage };
-const tabs = [...pages.filter((p) => p.tab), morePage];
-const moreSections = sections.map((s) => ({ ...s, pages: s.pages.filter((p) => !p.tab) })).filter((s) => s.pages.length);
-
-/** The paths a machine that isn't set up yet shows: setting it up, and what helps with that. */
-const beforeSetup = new Set(["/", "/tailscale", "/doctor", "/settings"]);
-
-function pageShows(page: Page, o: Overview | null | undefined) {
-  if (!o) return true;
-  if (!o.installed) return beforeSetup.has(page.path) || page === morePage;
-  return page.shows?.(o) ?? true;
-}
-
-/** The sections with only the pages this machine's settings make useful. */
-function useShownSections(list: Section[]) {
-  const { data } = useOverview();
-  return list.map((s) => ({ ...s, pages: s.pages.filter((p) => pageShows(p, data)) })).filter((s) => s.pages.length);
-}
-
-function filterSections(list: Section[], query: string) {
-  const q = query.trim().toLowerCase();
-  return list
-    .map((section) => ({ ...section, pages: section.pages.filter((p) => !q || p.label.toLowerCase().includes(q) || section.title.toLowerCase().includes(q)) }))
-    .filter((section) => section.pages.length);
-}
-
-const backFrom = (page: Page) => (page.tab || page === morePage ? null : () => (canGoBack() ? window.history.back() : navigate(MORE)));
-
-const ManagedMachinesContext = createContext<Query<Machines> | null>(null);
+/** Real glass on the tab bar, where a page always moves under it: how much it covers and blurs. */
+const tabGlass: Record<Look["glass"], { surface: "liquid" | "frosted"; tint?: number; blur?: number }> = {
+  clear: { surface: "liquid", tint: 0.12, blur: 1 }, regular: { surface: "liquid", tint: 0.45, blur: 4 }, frosted: { surface: "frosted" },
+};
+const surfaces: Record<Look["glass"], "liquid" | "hybrid" | "frosted"> = { clear: "liquid", regular: "hybrid", frosted: "frosted" };
 
 export default function App() {
   const remote = useRemote();
+  const path = usePath();
+  const look = useLook();
   const inventory = useQuery(api.localManagedMachines, 15_000);
-  const peer = remote ? inventory.data?.machines.find(m => m.name.toLowerCase() === remote.toLowerCase()) : undefined;
+  const wanted = remote && aboutOneMachine(path) ? remote : null;
+  const peer = wanted ? inventory.data?.machines.find(m => m.name.toLowerCase() === wanted.toLowerCase()) : undefined;
 
   useEffect(() => {
+    // A page about the whole fleet has no machine, wherever its address came from.
+    if (remote && !wanted) { setRemote(null); return; }
     if (!peer || currentRemote() !== remote) return;
     if (peer.is_self) setRemote(null);
     else if (peer.name !== remote) setRemote(peer.name);
-  }, [peer, remote]);
+  }, [peer, remote, wanted]);
+  useEffect(() => { syncRemote(); }, [path]);
 
-  if (remote && (!peer || peer.is_self || peer.name !== remote)) {
+  if (wanted && (!peer || peer.is_self || peer.name !== wanted)) {
     const error = inventory.error || inventory.refreshError;
-    return <RemoteGate machine={remote} source="inventory" error={error} checking={inventory.loading || !!peer} retry={inventory.reload} />;
+    return <Gate machine={wanted} source="inventory" error={error} checking={inventory.loading || !!peer} retry={inventory.reload} />;
   }
-  return <ManagedMachinesContext.Provider value={inventory}>
-    <Fleet key={remote ?? ""} remote={remote} />
-  </ManagedMachinesContext.Provider>;
+  return (
+    <GlassSurfaceProvider surface={surfaces[look.glass]}>
+      <Fleet key={wanted ?? ""} remote={wanted} path={path} />
+      <BusyBar />
+      <Spotlight />
+      <ApprovalDialog />
+      <AccessRequests />
+      <Messages />
+    </GlassSurfaceProvider>
+  );
 }
 
-function RemoteGate({ machine, source, error, checking, retry }: {
-  machine: string; source: "inventory" | "machine"; error?: Error; checking: boolean; retry: () => Promise<void>;
+/** Stands in for the page while a machine can't show it, and says what would help. */
+function Gate({ machine, source, error, checking, retry }: {
+  machine: string | null; source: "inventory" | "machine"; error?: Error; checking: boolean; retry: () => Promise<void>;
 }) {
-  const local = source === "inventory";
+  const refusal = error instanceof ApiError ? error.refusal : undefined;
   const status = error instanceof ApiError ? error.status : undefined;
-  const signedOut = status === 401 && (local || error?.message.includes("sign in"));
-  let title = "Dashboard unavailable";
-  let detail = `${machine} is not on this host’s list of available Spillup dashboards.`;
-  if (checking && !error) {
-    title = local ? "Checking machine" : "Opening dashboard";
-    detail = machine;
-  } else if (signedOut) {
-    title = "Dashboard sign-in required";
-    detail = "Open a signed-in dashboard with spinup ui on the host, then try again.";
+  const where = refusal?.machine || machine || "This machine";
+  let title = `${where} isn’t answering`;
+  let detail = source === "inventory" ? `${where} isn’t among your online machines right now.` : `Check that ${where} is on and connected to Tailscale. This page keeps trying.`;
+  if (refusal?.waiting) {
+    title = `Allow ${refusal.device} on ${where}`;
+    detail = `${where} is asking its user. This page opens by itself once you allow it there.`;
+  } else if (refusal) {
+    title = `${where} is closed to this device`;
+    detail = `Its Security settings turn this off for ${refusal.device}.`;
   } else if (status === 401) {
-    title = "Machine authentication failed";
-    detail = `Check that the dashboard host and ${machine} use the same Spillup fleet credentials.`;
-  } else if (status === 403) {
-    title = "Dashboard access denied";
-    detail = local ? "This device does not have access to the host’s machine list." : `This host does not have access to the dashboard on ${machine}.`;
-  } else if (error) {
-    title = local ? "Couldn’t check available machines" : "Machine not responding";
-    detail = local ? "Check the connection to the dashboard host and try again." : `Check that ${machine} is online and its Spillup service is running.`;
+    title = "Sign in again";
+    detail = "This window’s sign-in is out of date. Open spillup from its icon.";
+  } else if (checking && !error) {
+    title = "Opening";
+    detail = machine ?? "";
   }
-
+  useEffect(() => {
+    if (status === 401) return;
+    const timer = setInterval(() => void retry(), refusal?.waiting ? 2000 : 5000);
+    return () => clearInterval(timer);
+  }, [retry, refusal?.waiting, status]);
   return (
-    <main className="dashboard-shell grid min-h-dvh place-items-center px-4 py-12">
-      <section className="w-full max-w-sm rounded-2xl border border-separator bg-surface p-5">
-        <div className="flex items-center gap-3">
-          {checking && !error ? <Spinner size="sm" aria-label="Checking" /> : <MonitorSmartphone aria-hidden className="size-5 shrink-0 text-muted" />}
-          <h1 className="text-lg font-semibold">{title}</h1>
-        </div>
-        <p className="mt-2 break-words text-sm text-muted">{detail}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button size="sm" onPress={() => setRemote(null)}>Use local dashboard</Button>
-          {!checking || error ? <Button size="sm" variant="secondary" onPress={() => void retry()}>Check again</Button> : null}
-        </div>
+    <main className="grid min-h-dvh place-items-center px-4 py-12">
+      <section className="pane" role="status">
+        {status !== 401 && (!refusal || refusal.waiting) ? <Spinner size={28} /> : <MonitorSmartphone aria-hidden className="size-8" />}
+        <h2 className="mt-1">{title}</h2>
+        <p className="min-h-[3lh] break-words">{detail}</p>
+        {machine ? <Button size="md" variant="secondary" onPress={() => setRemote(null)}>Show This Machine</Button> : null}
       </section>
     </main>
   );
 }
 
-function useCollapsed(): [boolean, () => void] {
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("sidebar") === "collapsed");
-  useEffect(() => localStorage.setItem("sidebar", collapsed ? "collapsed" : "open"), [collapsed]);
-  return [collapsed, () => setCollapsed((c) => !c)];
+const WIDE = "240px", NARROW = "64px";
+
+function useNarrowSidebar(): [boolean, () => void] {
+  const [narrow, setNarrow] = useState(() => { try { return localStorage.getItem("sidebar") === "collapsed"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("sidebar", narrow ? "collapsed" : "open"); } catch { /* Kept for this tab. */ } }, [narrow]);
+  return [narrow, useMemo(() => () => setNarrow(n => !n), [])];
 }
 
 /** Everything shown for one machine: remounted when the dashboard switches machines, so nothing stale stays. */
-function Fleet({ remote }: { remote: string | null }) {
-  const overview = useQuery(api.overview, 3000);
+function Fleet({ remote, path }: { remote: string | null; path: string }) {
+  const overview = useQuery(api.overview, 4000);
   const canPreload = !!overview.data?.installed && !overview.error && !overview.refreshError;
-  useEffect(() => {
-    if (canPreload) return startNavigationPreload();
-  }, [canPreload, remote]);
-  const path = usePath();
-  const [collapsed, toggle] = useCollapsed();
-  const pagePath = path === "/updates" ? "/doctor" : path;
-  const found = pages.find((p) => p.path === pagePath) ?? (path === MORE ? morePage : pages[0]);
-  const current = pageShows(found, overview.data) ? found : pages[0];
-  const Page = current.page;
-  if (remote && !overview.data) {
-    return <RemoteGate machine={remote} source="machine" error={overview.error} checking={overview.loading} retry={overview.reload} />;
-  }
+  useEffect(() => { if (canPreload) return startNavigationPreload(); }, [canPreload, remote]);
+  const desktop = useDesktop();
+  const [narrow, toggle] = useNarrowSidebar();
+  const more = path === MORE;
+  const { installed } = overview.data ?? {};
+  const hubOnly = overview.data?.service?.hub_only;
+  const { hub, view, place } = useMemo(() => {
+    const found = findView(path);
+    const { hub, view } = path !== MORE && viewShows(found.view, overview.data) ? found : findView("/");
+    const views = hub.views.filter(v => viewShows(v, overview.data)).map(({ path, label }) => ({ path, label }));
+    return { hub, view, place: path === MORE ? null : { path: view.path, oneMachine: aboutOneMachine(view.path), views } };
+    // Only these two decide which pages there are; the rest of the overview changes every few seconds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, installed, hubOnly]);
+  // Chosen once per page: its stand-in and the page itself are two components, and changing over would start it anew.
+  const Page = useMemo(() => view.page(), [view]);
+  const refusal = overview.error instanceof ApiError ? overview.error.refusal : undefined;
+  const root = more || !!hub.tab && hub.views.some(v => v.path === view.path);
+  const back = useMemo(() => root ? null : () => (canGoBack() ? window.history.back() : navigate(MORE)), [root]);
+  if ((remote && !overview.data) || refusal) return <Gate machine={remote} source="machine" error={overview.error} checking={overview.loading} retry={overview.reload} />;
 
   return (
     <OverviewContext.Provider value={overview}>
-      <BackAction.Provider value={backFrom(current)}>
-        <div className="dashboard-shell flex min-h-dvh">
-          <Sidebar path={current.path} collapsed={collapsed} onToggle={toggle} />
-          <main className="@container/main min-w-0 flex-1">
-            {current.bleed ? (
-              <div className="page-frame page-frame--bleed flex h-dvh flex-col lg:p-5">
-                <Page />
+      <BackAction.Provider value={back}>
+        <PlaceContext.Provider value={place}>
+          <div className="shell" style={{ "--sidebar": narrow ? NARROW : WIDE } as CSSProperties}>
+            {desktop ? <Sidebar hub={hub.id} narrow={narrow} onToggle={toggle} /> : null}
+            <main>
+              <div className={`page ${!more && view.size ? `page--${view.size}` : ""}`}>
+                <PageBoundary key={more ? MORE : view.path}>
+                  {more ? <MorePage /> : <Suspense fallback={<><PageBar title={view.label} /><GroupSkeleton rows={4} /></>}><Page /></Suspense>}
+                </PageBoundary>
               </div>
-            ) : (
-              <div className="page-frame mx-auto w-full max-w-[760px] lg:px-10 lg:pb-12">
-                <Page />
-              </div>
-            )}
-          </main>
-        </div>
-        <ConnectionNotice remote={remote} />
-        <TabBar active={current.tab ? current.path : MORE} />
+            </main>
+          </div>
+          <ConnectionNotice remote={remote} />
+          {desktop ? null : <TabBar active={more || !hub.tab ? MORE : hub.id} />}
+        </PlaceContext.Provider>
       </BackAction.Provider>
-      <BusyBar />
-      <Toast.Provider placement="top end" />
     </OverviewContext.Provider>
   );
 }
 
+/** A page that fails, or whose code an update replaced, never takes the whole dashboard with it. */
+class PageBoundary extends Component<{ children: ReactNode }, { error?: Error }> {
+  state: { error?: Error } = {};
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="pane min-h-[70dvh]">
+        <h2>This page didn’t open</h2>
+        <p>spillup may have just updated. Reloading usually fixes it.</p>
+        <Button size="md" onPress={() => window.location.reload()}>Reload</Button>
+      </div>
+    );
+  }
+}
+
 function BusyBar() {
-  return useBusy() ? <div className="busy-bar" role="progressbar" aria-label="Working…" /> : null;
+  return useBusy() ? <div className="busy-bar"><ProgressLine label="Working" /></div> : null;
 }
 
 function ConnectionNotice({ remote }: { remote: string | null }) {
   const { error, refreshError } = useOverview();
-  if (!error && refreshError) {
-    return (
-      <div role="status" className="connection-status">
-        <CloudOff className="size-4 shrink-0" aria-hidden="true" />
-        <span>Reconnecting · Showing saved data</span>
-      </div>
-    );
-  }
-  if (!error) return null;
+  if (!error && !refreshError) return null;
   const status = error instanceof ApiError ? error.status : undefined;
-  const signedOut = status === 401;
-  const denied = status === 403;
-  return (
-    <Alert status={signedOut || denied ? "warning" : "danger"} className="connection-alert">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title>{signedOut ? "Signed out" : denied ? "Dashboard access denied" : remote ? `${remote} isn't answering` : "spillup isn't answering"}</Alert.Title>
-        <Alert.Description>
-          {signedOut
-            ? "Run spinup ui in a terminal to open a signed-in window."
-            : denied ? error.message : remote
-              ? `${error.message}. It needs a recent spillup and to be online on Tailscale.`
-              : `Is spillup's service running? (${error.message})`}
-        </Alert.Description>
-      </Alert.Content>
-    </Alert>
-  );
+  const text = !error ? "Reconnecting · Showing saved data"
+    : status === 401 ? "Sign in again: open spillup from its icon"
+    : status === 403 ? error.message
+    : `${remote ?? "spillup"} isn’t answering · Retrying`;
+  return <div role="status" className="status-pill">{error ? <CloudOff className="size-4 shrink-0" aria-hidden /> : <Spinner size={16} />}<span>{text}</span></div>;
 }
 
-function SidebarLink({ page, active, collapsed }: { page: Page; active: boolean; collapsed?: boolean }) {
-  const link = (
-    <a
-      href={pageHref(page.path)}
-      onClick={(event) => openPage(event, page.path)}
-      aria-current={active ? "page" : undefined}
-      aria-label={collapsed ? page.label : undefined}
-      className={`flex items-center gap-2.5 rounded-[8px] py-[5px] text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
-        collapsed ? "justify-center px-1" : "px-2"
-      } ${active ? "bg-accent text-white" : "text-foreground hover:bg-foreground/[0.06]"}`}
-    >
-      <BrandTile brand={page.brand} icon={page.icon} color={page.color} size="sm" />
-      {collapsed ? null : <span className="truncate">{page.label}</span>}
-    </a>
-  );
-  if (!collapsed) return link;
-  return (
-    <Tooltip delay={200}>
-      <Tooltip.Trigger className="block">{link}</Tooltip.Trigger>
-      <Tooltip.Content placement="right">{page.label}</Tooltip.Content>
-    </Tooltip>
-  );
-}
-
-function Sidebar({ path, collapsed, onToggle }: { path: string; collapsed: boolean; onToggle: () => void }) {
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const shown = filterSections(useShownSections(sections), q);
-  return (
-    <aside
-      className={`glass-sidebar sticky top-2 z-20 m-2 hidden h-[calc(100dvh-16px)] shrink-0 flex-col rounded-[18px] pt-3 pb-3 transition-[width] duration-200 lg:flex ${
-        collapsed ? "w-[60px] px-2" : "w-[232px] px-2.5"
-      }`}
-    >
-      <div className={`mb-2 flex items-center gap-1.5 ${collapsed ? "justify-center" : ""}`}>
-        {collapsed ? null : (
-          <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[8px] bg-foreground/[0.06] px-2 text-muted focus-within:ring-2 focus-within:ring-accent/50">
-            <Search className="size-3.5 shrink-0" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
-              aria-label="Search the sidebar"
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted"
-            />
-          </label>
-        )}
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={collapsed ? "Show the sidebar" : "Hide the sidebar"}
-          className="rounded-md p-1.5 text-muted outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/60"
-        >
-          <PanelLeft className="size-4" />
-        </button>
-      </div>
-      {collapsed || q ? null : <MachineCard />}
-      <nav className="mt-2 flex flex-1 flex-col overflow-y-auto">
-        {shown.map((section, i) => (
-          <div key={section.title} className="mb-2">
-            {collapsed ? (
-              i > 0 ? <div className="mx-2 my-2 h-px bg-separator" /> : null
-            ) : (
-              <div className="px-2 pt-1 pb-1 text-[11px] font-semibold text-muted">{section.title}</div>
-            )}
-            <div className="flex flex-col gap-0.5">
-              {section.pages.map((p) => (
-                <SidebarLink key={p.path} page={p} active={path === p.path} collapsed={collapsed} />
-              ))}
-            </div>
-          </div>
-        ))}
-        {!shown.length ? <div className="px-2 py-4 text-[13px] text-muted">No results</div> : null}
-      </nav>
-      {collapsed ? null : <HolderStatus />}
-    </aside>
-  );
-}
-
-/** Which machine's dashboard is shown, and the others it can switch to. */
-function useMachineSwitch() {
-  const { data } = useOverview();
-  const remote = useRemote();
-  const inventory = useContext(ManagedMachinesContext)!;
-  const local = inventory.data?.machines.find(m => m.is_self);
-  const others = (inventory.data?.machines ?? []).filter(m => !m.is_self);
-  const problem = inventory.error || inventory.refreshError;
-  return {
-    name: data?.name || remote || "This machine",
-    status: data ? (data.installed ? `${holdName[data.hold]}${remote ? " · viewing" : ""}` : "Not set up yet") : "…",
-    here: local?.name || "This machine",
-    others,
-    menuNote: problem ? "Machine list unavailable" : inventory.loading ? "Checking machines…" : !others.length ? "No other dashboards available" : "",
-  };
-}
-
-function MachineMenu({ trigger, triggerClass, here, others, note }: { trigger: React.ReactNode; triggerClass: string; here: string; others: { name: string }[]; note: string }) {
-  return (
-    <Dropdown>
-      <Dropdown.Trigger className={triggerClass}>{trigger}</Dropdown.Trigger>
-      <Dropdown.Popover placement="bottom start" className="min-w-56">
-        <Dropdown.Menu aria-label="Show a machine's dashboard" onAction={(key) => {
-          if (key === "__self") setRemote(null);
-          else if (others.some(peer => peer.name === key)) setRemote(String(key));
-        }}>
-          <Dropdown.Item id="__self" textValue="This machine">
-            <Label>{here} (this one)</Label>
-          </Dropdown.Item>
-          {others.map((m) => (
-            <Dropdown.Item key={m.name} id={m.name} textValue={m.name}>
-              <Label>{m.name}</Label>
-            </Dropdown.Item>
-          ))}
-          {note ? <Dropdown.Item id="__notice" isDisabled textValue={note}><Label>{note}</Label></Dropdown.Item> : null}
-        </Dropdown.Menu>
-      </Dropdown.Popover>
-    </Dropdown>
-  );
-}
-
-function Avatar({ name, className }: { name: string; className: string }) {
-  return (
-    <span className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#a1a1a6] to-[#6e6e73] font-semibold text-white uppercase ${className}`}>
-      {name.charAt(0)}
-    </span>
-  );
-}
-
-function MachineCard() {
-  const { name, status, here, others, menuNote } = useMachineSwitch();
-  const card = (
-    <span className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/[0.06]">
-      <Avatar name={name} className="size-10 text-[17px]" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-semibold">{name}</span>
-        <span className="block truncate text-xs text-muted">{status}</span>
-      </span>
-      <ChevronsUpDown className="size-4 shrink-0 text-muted" />
-    </span>
-  );
-  return <MachineMenu trigger={card} triggerClass="w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent/60" here={here} others={others} note={menuNote} />;
-}
-
-/** The machine at the top of More, like the Apple Account card at the top of iOS Settings. */
-function MachineSwitcher() {
-  const { name, status, here, others, menuNote } = useMachineSwitch();
-  const card = (
-    <span className="flex min-h-[76px] w-full items-center gap-3.5 px-4 py-3 text-left active:bg-surface-hover">
-      <Avatar name={name} className="size-[58px] text-[24px]" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[20px] leading-tight font-semibold">{name}</span>
-        <span className="mt-0.5 block truncate text-[13px] text-muted">{status} · Switch machine</span>
-      </span>
-      <ChevronsUpDown className="size-[18px] shrink-0 text-muted/70" />
-    </span>
-  );
-  const cls = "block w-full overflow-hidden rounded-xl bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
-  return (
-    <div className="mb-7">
-      <MachineMenu trigger={card} triggerClass={cls} here={here} others={others} note={menuNote} />
-    </div>
-  );
-}
-
-function HolderStatus() {
-  const { data } = useOverview();
-  const s = data?.service;
-  const leader = s?.leading ? data?.name : s?.leader || s?.leader_addr?.split(":")[0];
-  return (
-    <div className="mt-2 flex items-center gap-2 px-2 text-xs text-muted">
-      <Dot tone={leader ? "success" : "warning"} />
-      <span className="truncate">{leader ? `Accounts on ${leader}` : data?.installed === false ? "Not set up" : "No holder yet"}</span>
-    </div>
-  );
-}
-
-/** Every page not in the tab bar, as iOS Settings lists them: the machine first, then a group per section. */
+/** Every page not in the tab bar, as iOS Settings lists them. */
 function MorePage() {
-  const [query, setQuery] = useState("");
-  const shown = filterSections(useShownSections(moreSections), query);
-  return (
-    <>
-      <LargeTitle title="More" />
-      <label className="mb-5 flex h-11 items-center gap-2 ios-fill rounded-full px-3.5 text-muted focus-within:ring-2 focus-within:ring-accent/40">
-        <Search className="size-[17px] shrink-0" strokeWidth={2.2} />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search"
-          aria-label="Search pages"
-          className="min-w-0 flex-1 bg-transparent text-[17px] text-foreground outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
-        />
-      </label>
-      {query.trim() ? null : <MachineSwitcher />}
-      {shown.map((section) => (
+  const { data } = useOverview();
+  return <>
+    <PageBar title="More" actions={<Button variant="secondary" aria-label="Search" onPress={spotlight.open} icon={<Search />} />} />
+    {shownSections(data).map(section => {
+      const rest = section.hubs.filter(h => !h.tab);
+      return rest.length ? (
         <Group key={section.title} title={section.title}>
-          {section.pages.map((p) => (
-            <Row key={p.path} icon={<BrandTile brand={p.brand} icon={p.icon} color={p.color} />} title={p.label} to={p.path} />
-          ))}
+          {rest.map(h => <Row key={h.id} icon={<BrandTile brand={h.brand} icon={h.icon} color={h.color} />} title={h.label} to={h.views[0].path} />)}
         </Group>
-      ))}
-      {!shown.length ? <p className="py-10 text-center text-[15px] text-muted">No Results for “{query.trim()}”</p> : null}
-    </>
-  );
+      ) : null;
+    })}
+  </>;
 }
 
-/** iOS 26's tab bar: a floating capsule of glass, the chosen tab tinted with a lens of glass behind it. */
+const tabItems = [
+  ...tabHubs.map(h => ({ value: h.id, label: h.label, icon: <h.icon strokeWidth={1.9} /> })),
+  { value: MORE, label: "More", icon: <Ellipsis strokeWidth={1.9} /> },
+];
+
+/** iOS's tab bar: press a tab, or drag the lens along the bar. */
 function TabBar({ active }: { active: string }) {
-  const index = Math.max(0, tabs.findIndex((t) => t.path === active));
+  const { glass } = useLook();
   return (
-    <nav aria-label="Pages" className="mobile-dock pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center lg:hidden">
-      <div className="glass-tabbar pointer-events-auto relative flex w-full max-w-[440px] rounded-full p-1">
-        <span
-          aria-hidden
-          className="tab-lens absolute inset-y-1 left-1 rounded-full"
-          style={{ width: `calc((100% - 8px) / ${tabs.length})`, transform: `translateX(${index * 100}%)` }}
-        />
-        {tabs.map((t) => {
-          const on = t.path === active;
-          const Icon = t.icon;
-          return (
-            <a
-              key={t.path}
-              href={pageHref(t.path)}
-              onClick={(event) => openPage(event, t.path)}
-              aria-current={on ? "page" : undefined}
-              className={`tab-item relative flex h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
-                on ? "tab-active" : "text-foreground"
-              }`}
-            >
-              <Icon className="size-[23px]" strokeWidth={on ? 2.3 : 1.9} />
-              <span className="text-[10px] leading-none font-medium tracking-[0.01em]">{t.label}</span>
-            </a>
-          );
-        })}
-      </div>
-    </nav>
+    <div className="dock">
+      <GlassTabBar key={glass} {...tabGlass[glass]} aria-label="Pages" items={tabItems} value={active} onValueChange={id => navigate(id === MORE ? MORE : tabHubs.find(h => h.id === id)!.views[0].path)} />
+    </div>
   );
 }

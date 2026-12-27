@@ -32,7 +32,7 @@ func (cliBackend) T3State(ctx context.Context) webui.T3State {
 		return webui.T3State{App: t3code.AppPresent(t3.Home)}
 	}
 	linked, err := t3.Linked(ctx)
-	st := webui.T3State{Installed: true, App: true, Port: t3.Port(), EnvironmentID: t3.EnvironmentID(), Linked: linked, LinkingOn: t3.LinkingOn(), NetworkAccess: t3.NetworkAccess(), AwaitsRestart: t3.AwaitsRestart(selfTailnetIP(ctx))}
+	st := webui.T3State{Installed: true, App: true, Port: t3.Port(), EnvironmentID: t3.EnvironmentID(), Linked: linked, LinkingOn: t3.LinkingOn(), NetworkAccess: t3.NetworkAccess(), AwaitsRestart: t3.AwaitsRestart(selfTailnetIP(ctx)), HasApp: t3code.HasApp(), Startup: t3.StartsWith(ctx)}
 	if err != nil {
 		st.Problem = err.Error()
 	}
@@ -50,21 +50,54 @@ func (cliBackend) T3Phones(ctx context.Context) ([]t3code.Phone, error) {
 	return t3.Phones(ctx, tailnet.CLI{Bin: tailscaleBin()})
 }
 
-func (cliBackend) T3Pair(ctx context.Context, label string) (string, error) {
+func (cliBackend) T3Pair(ctx context.Context, label string, lasts time.Duration) (t3code.Pairing, error) {
 	t3, err := t3code.Find()
 	if err != nil {
-		return "", err
+		return t3code.Pairing{}, err
 	}
-	p, err := t3.Pair(ctx, label)
-	return p.Credential, err
+	return t3.Pair(ctx, label, lasts)
 }
 
-func (cliBackend) T3Link(ctx context.Context, url, code string) error {
+func (cliBackend) T3Links(ctx context.Context) (t3code.Access, error) {
+	t3, err := t3code.Find()
+	if err != nil {
+		return t3code.Access{}, err
+	}
+	// Without Tailscale the links are still worth showing, only without their devices' names.
+	st, _ := (tailnet.CLI{Bin: tailscaleBin()}).Status(ctx)
+	return t3.Access(ctx, st)
+}
+
+func (cliBackend) T3CodeWaiting(ctx context.Context, id string) (bool, error) {
+	t3, err := t3code.Find()
+	if err != nil {
+		return false, err
+	}
+	return t3.CodeWaiting(ctx, id)
+}
+
+func (cliBackend) T3Revoke(ctx context.Context, sessionID string) error {
 	t3, err := t3code.Find()
 	if err != nil {
 		return err
 	}
-	return t3.Link(ctx, url, code)
+	return t3.Revoke(ctx, sessionID)
+}
+
+func (cliBackend) T3Unlink(ctx context.Context, environmentID string) error {
+	t3, err := t3code.Find()
+	if err != nil {
+		return err
+	}
+	return t3.Unlink(ctx, environmentID)
+}
+
+func (cliBackend) T3Link(ctx context.Context, url, code, environmentID string) error {
+	t3, err := t3code.Find()
+	if err != nil {
+		return err
+	}
+	return t3.Link(ctx, url, code, environmentID)
 }
 
 func (cliBackend) SyncT3(ctx context.Context) (string, error) { return syncT3Links(ctx) }
@@ -79,6 +112,31 @@ func (cliBackend) T3EnableLinking() error {
 }
 
 func (cliBackend) T3Setup(ctx context.Context) error { return setUpT3(ctx) }
+
+func (cliBackend) SetT3Startup(ctx context.Context, to t3code.Startup) error {
+	t3, err := t3code.Find()
+	if err != nil {
+		return err
+	}
+	if err := t3.SetStartup(ctx, to); err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return errNotInstalled
+	}
+	cfg.T3Startup = string(to)
+	return config.Save(cfg)
+}
+
+// t3Startup is how you chose T3 Code to start here; its service unless you said otherwise.
+func t3Startup() t3code.Startup {
+	cfg, err := config.Load()
+	if err != nil || cfg.T3Startup == "" {
+		return t3code.StartService
+	}
+	return t3code.Startup(cfg.T3Startup)
+}
 
 // t3Machine is one machine's T3 Code, here or reached through its dashboard over the tailnet.
 type t3Machine struct {
@@ -170,7 +228,7 @@ func reconcileT3Links(ctx context.Context, outgoingOnly bool) (string, error) {
 		case !m.state.Installed:
 			continue
 		case !m.state.LinkingOn:
-			failed = append(failed, m.Name+": Linked environments is off; run spinup t3 setup there")
+			failed = append(failed, m.Name+": linking is off there; press Set Up Again under its name")
 		case !m.state.NetworkAccess || m.state.AwaitsRestart:
 			failed = append(failed, m.Name+": enable T3 Code Network access and reopen T3 Code")
 		case m.state.Problem != "":
@@ -242,11 +300,11 @@ func linkT3(ctx context.Context, from, to t3Machine) error {
 	label := "spillup:" + from.Name
 	var code string
 	if to.self {
-		c, err := cliBackend{}.T3Pair(ctx, label)
+		p, err := cliBackend{}.T3Pair(ctx, label, t3code.CodeLasts)
 		if err != nil {
 			return err
 		}
-		code = c
+		code = p.Credential
 	} else {
 		var answer struct {
 			Code string `json:"code"`
@@ -260,13 +318,29 @@ func linkT3(ctx context.Context, from, to t3Machine) error {
 		return fmt.Errorf("%s returned no pairing code", to.Name)
 	}
 	if from.self {
-		return cliBackend{}.T3Link(ctx, to.address, code)
+		return cliBackend{}.T3Link(ctx, to.address, code, to.state.EnvironmentID)
 	}
-	return bridgeCall(ctx, from.Name, http.MethodPost, "t3/link", map[string]string{"url": to.address, "code": code}, nil)
+	return bridgeCall(ctx, from.Name, http.MethodPost, "t3/link", map[string]string{"url": to.address, "code": code, "environment_id": to.state.EnvironmentID}, nil)
 }
 
-// bridgeCall calls another machine's dashboard over the tailnet, with this machine's keys.
+// bridgeError is another machine's refusal of a call, by its HTTP status.
+type bridgeError struct {
+	code    int
+	machine string
+	message string
+}
+
+func (e bridgeError) Error() string {
+	return fmt.Sprintf("%s: %s", e.machine, strings.TrimSpace(e.message+" "+http.StatusText(e.code)))
+}
+
+// bridgeCall calls another machine's dashboard over the tailnet, with this machine's keys, as this machine's own upkeep.
 func bridgeCall(ctx context.Context, machine, method, path string, in, out any) error {
+	return bridgeAs(ctx, "", machine, method, path, in, out)
+}
+
+// bridgeAs calls it for the user of device, whom that machine's Security settings then judge.
+func bridgeAs(ctx context.Context, device, machine, method, path string, in, out any) error {
 	rm, err := cliBackend{}.Remote(ctx, machine)
 	if err != nil {
 		return err
@@ -286,6 +360,9 @@ func bridgeCall(ctx context.Context, machine, method, path string, in, out any) 
 		req.Header[k] = v
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if device != "" {
+		req.Header.Set(webui.DeviceHeader, device)
+	}
 	resp, err := directMachineClient.Do(req)
 	if err != nil {
 		return err
@@ -293,9 +370,12 @@ func bridgeCall(ctx context.Context, machine, method, path string, in, out any) 
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode/100 != 2 {
+		if refused := webui.RefusalFrom(resp.StatusCode, data); refused != nil {
+			return refused
+		}
 		var e api.Error
 		_ = json.Unmarshal(data, &e)
-		return fmt.Errorf("%s: %s", machine, strings.TrimSpace(e.Error.Message+" "+http.StatusText(resp.StatusCode)))
+		return bridgeError{resp.StatusCode, machine, e.Error.Message}
 	}
 	if out == nil {
 		return nil
@@ -350,9 +430,16 @@ func setUpT3(ctx context.Context) error {
 	} else if n > 0 {
 		step("Gave T3 Code's usage limits CLIProxyAPI's management key, which they need to read quotas")
 	}
-	step("Starting T3 Code's background service at boot, on your LAN and tailnet (a pairing code guards it)")
-	if err := t3.Up(ctx); err != nil {
-		return err
+	if t3Startup() == t3code.StartService {
+		step("Starting T3 Code's background service at boot, on your LAN and tailnet (a pairing code guards it)")
+		if err := t3.Up(ctx); err != nil {
+			return err
+		}
+	} else if t3.StartsWith(ctx) != t3Startup() {
+		step("Having T3 Code start the way you chose")
+		if err := t3.SetStartup(ctx, t3Startup()); err != nil {
+			return err
+		}
 	}
 	if summary, err := reconcileT3Links(ctx, false); err != nil {
 		step("T3 Code linking will be retried automatically: %v", err)

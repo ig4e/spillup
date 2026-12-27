@@ -1,0 +1,30 @@
+.pictures { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); gap: 14px; padding: 18px max(16px, calc((100% - 490px) / 2)) 14px }
+.pictures button { display: grid; justify-items: center; gap: 8px; font-size: 14px; outline: none }
+.pictures button[aria-checked="true"] { font-weight: 600 }
+.picture { position: relative; display: block; width: 100%; aspect-ratio: 1.45; overflow: hidden; border-radius: 13px; background: var(--fill); outline: 0.5px solid var(--separator); transition: outline-color 0.2s }
+.pictures button[aria-checked="true"] .picture { outline: 3px solid var(--accent); outline-offset: 2px }
+.pictures button:focus-visible .picture { outline: 4px solid var(--accent); outline-offset: 2px }
+.pictures:has(.icon-picture) .picture { aspect-ratio: 1 }
+
+.mini-window { position: absolute; inset: 0; display: flex; background: #fff }
+.mini-window > i { width: 32%; background: #e6e6ea; border-right: 0.5px solid #0002 }
+.mini-window > span { display: grid; flex: 1; align-content: start; gap: 9%; padding: 14% 9% }
+.mini-window b { height: 9px; border-radius: 4px; background: #dcdce0 }
+.mini-window b:first-child { width: 55%; background: var(--accent) }
+.mini-window[data-dark] { background: #1c1c1e } .mini-window[data-dark] > i { background: #333336 } .mini-window[data-dark] b:not(:first-child) { background: #48484b }
+.mini-half { position: absolute; inset: 0; clip-path: inset(0 0 0 50%) }
+
+.icon-picture { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, 24px); place-content: center; gap: 7px; background: var(--background) }
+.glass-picture { position: absolute; inset: 0; display: grid; place-items: center; background: var(--background) }
+.glass-picture i { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, var(--fill-strong) 0 5px, transparent 5px 14px) }
+.glass-picture b { position: relative; display: grid; width: 58%; aspect-ratio: 1.9; place-items: center; border-radius: 99px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 0 0.75px rgb(255 255 255 / 0.3), 0 3px 12px rgb(0 0 0 / 0.16) }
+.glass-picture b svg { width: 17px; height: 17px }
+.glass-picture[data-look="clear"] b { background: color-mix(in oklab, var(--overlay) 18%, transparent); backdrop-filter: blur(1px) }
+.glass-picture[data-look="regular"] b { background: color-mix(in oklab, var(--overlay) 50%, transparent); backdrop-filter: blur(4px) }
+.glass-picture[data-look="frosted"] b { background: color-mix(in oklab, var(--overlay) 82%, transparent); backdrop-filter: blur(10px) }
+
+.swatches { display: flex; gap: 9px }
+.swatches button { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: #fff; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.18); outline: none }
+.swatches button:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent) }
+.swatches svg { width: 14px; height: 14px }
+@media (min-width: 64rem) { .icon-picture { zoom: 1.3 } .pictures { gap: 20px; font-size: 13px } .pictures button { font-size: 13px } .swatches button { width: 20px; height: 20px } .swatches svg { width: 12px } }

@@ -114,11 +114,19 @@ func npmShellShim(shim string) (nativeTool, bool) {
 func AvailableTargets() []string {
 	available := []string{}
 	for _, target := range targets {
-		if _, ok := findNative(target); ok {
+		if installed(target) {
 			available = append(available, target)
 		}
 	}
 	return available
+}
+
+func installed(target string) bool {
+	if c, ok := clientOf(target); ok {
+		return c.installed()
+	}
+	_, ok := findNative(target)
+	return ok
 }
 
 func (tool nativeTool) command(ctx context.Context, dir string, args ...string) *exec.Cmd {
@@ -136,6 +144,9 @@ type nativeConfig struct {
 }
 
 func registration(target string, d Definition, exe string) map[string]any {
+	if c, ok := clientOf(target); ok {
+		return c.entry(d, exe)
+	}
 	if d.Transport == "http" {
 		entry := map[string]any{"url": d.URL}
 		if target == "claude" {
@@ -193,7 +204,12 @@ func nativeTarget(ctx context.Context, target string, next Definition, enable bo
 	if previous != nil && (previous.Name != next.Name || previous.Validate() != nil) {
 		return errors.New("invalid previous MCP approval")
 	}
+	byFile, isClient := clientOf(target)
 	tool, ok := findNative(target)
+	if isClient {
+		// Turning a server off works on a settings file whose tool is gone.
+		ok = !enable || byFile.installed()
+	}
 	if !ok {
 		if !enable && slices.Contains(targets, target) {
 			path := nativeConfigPath(target)
@@ -209,7 +225,7 @@ func nativeTarget(ctx context.Context, target string, next Definition, enable bo
 				}
 			}
 		}
-		return errors.New("the agent CLI is unavailable on this machine")
+		return errors.New("that AI tool isn't installed on this machine")
 	}
 	exe, err := os.Executable()
 	if err != nil || !filepath.IsAbs(exe) {
@@ -231,9 +247,12 @@ func nativeTarget(ctx context.Context, target string, next Definition, enable bo
 	defer os.RemoveAll(dir)
 	alias := "spillup-" + next.Name
 	var config nativeConfig
-	if target == "claude" {
+	switch {
+	case isClient:
+		config, err = byFile.open(alias)
+	case target == "claude":
 		config, err = openClaude(tool, dir, alias)
-	} else {
+	default:
 		config, err = openCodex(ctx, tool, dir, alias)
 	}
 	if err != nil {
@@ -329,6 +348,9 @@ func readClaude(path, alias string) (json.RawMessage, error) {
 }
 
 func nativeConfigPath(target string) string {
+	if c, ok := clientOf(target); ok {
+		return c.path()
+	}
 	if target == "codex" {
 		return filepath.Join(host.CodexHome(), "config.toml")
 	}

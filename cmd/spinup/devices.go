@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/darkyeg/spinup/internal/config"
+	"github.com/darkyeg/spinup/internal/tlsmux"
 	"github.com/darkyeg/spinup/internal/webui"
 )
 
@@ -21,7 +22,8 @@ func hostDeviceDashboard(ctx context.Context, port int, logger *log.Logger) {
 	if port == 0 {
 		return
 	}
-	h := webui.New(cliBackend{}, "").DeviceHandler()
+	certs := &deviceCerts{logger: logger}
+	h := certs.towardsHTTPS(webui.New(cliBackend{}, "").DeviceHandler())
 	for ctx.Err() == nil {
 		ip := deviceAddress(ctx)
 		if ip == "" {
@@ -44,7 +46,7 @@ func hostDeviceDashboard(ctx context.Context, port int, logger *log.Logger) {
 				}
 			}
 		}()
-		if err := serveDashboard(serving, l, h); err != nil {
+		if err := serveDashboard(serving, tlsmux.Listen(l, certs.config()), h); err != nil {
 			logger.Printf("dashboard for your devices: %v", err)
 		}
 		stop()

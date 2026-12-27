@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -51,7 +52,11 @@ const panelSeed = `<script>(function(){try{var e=new TextEncoder(),d=e.encode(JS
 
 // servePanelPage serves a proxy's Management Center from this dashboard's origin, and remembers which
 // proxy its calls go to.
-func (s *Server) servePanelPage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) servePanelPage(from reach) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { s.panelPage(w, r, from) }
+}
+
+func (s *Server) panelPage(w http.ResponseWriter, r *http.Request, from reach) {
 	target := r.PathValue("target")
 	if target != panelOwn && target != panelShared {
 		writePanelProblem(w, fmt.Errorf("unknown CLIProxyAPI dashboard"))
@@ -66,6 +71,11 @@ func (s *Server) servePanelPage(w http.ResponseWriter, r *http.Request) {
 		var p Panel
 		if p, err = s.b.Panel(target); err == nil {
 			page, err = fetchPanelPage(r.Context(), p)
+		}
+		var elsewhere *PanelElsewhere
+		if errors.As(err, &elsewhere) && from != bridged {
+			machine = elsewhere.Machine
+			page, err = s.fetchRemotePanelPage(r, machine, target)
 		}
 	}
 	if err != nil {
@@ -186,13 +196,46 @@ func (r *refusals) wait(target string, now time.Time) time.Duration {
 	return 0
 }
 
-func writePanelProblem(w http.ResponseWriter, err error) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusConflict)
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><body style="font:15px -apple-system,system-ui,sans-serif;color:#6e6e73;`+
-		`display:grid;place-items:center;height:90vh;margin:0;text-align:center"><div><div style="font-size:17px;color:#1d1d1f;`+
-		`font-weight:600;margin-bottom:6px">CLIProxyAPI's dashboard isn't available</div>%s</div>`, htmlEscape(err.Error()))
+// PanelElsewhere: the shared accounts' CLIProxyAPI runs on another machine, which can show it here.
+type PanelElsewhere struct{ Machine string }
+
+func (e *PanelElsewhere) Error() string {
+	return "the shared accounts' CLIProxyAPI runs on " + e.Machine + " now"
 }
+
+// PanelReturning: this machine is taking its accounts back, so its CLIProxyAPI is about to answer.
+type PanelReturning struct{ Why string }
+
+func (e *PanelReturning) Error() string {
+	if e.Why != "" {
+		return e.Why
+	}
+	return "CLIProxyAPI is starting on this machine"
+}
+
+// panelRetry is how often the page shown in the panel's place looks again.
+const panelRetry = 5 * time.Second
+
+func writePanelProblem(w http.ResponseWriter, err error) {
+	title, status := "CLIProxyAPI's dashboard isn't available", http.StatusConflict
+	var returning *PanelReturning
+	if errors.As(err, &returning) {
+		title, status = "Bringing CLIProxyAPI back", http.StatusServiceUnavailable
+	}
+	seconds := strconv.Itoa(int(panelRetry.Seconds()))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", seconds)
+	w.WriteHeader(status)
+	fmt.Fprintf(w, panelProblemPage, seconds, title, htmlEscape(err.Error()), seconds)
+}
+
+const panelProblemPage = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="%s"><meta name="color-scheme" content="light dark">` +
+	`<style>body{font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;margin:0 16px;text-align:center;color:GrayText}` +
+	`b{display:block;font-size:17px;font-weight:600;margin:14px 0 6px;color:CanvasText}` +
+	`i{display:block;width:22px;height:22px;margin:auto;border-radius:50%%;border:2.5px solid #8e8e9344;border-top-color:#0a84ff;animation:s .8s linear infinite}` +
+	`small{display:block;margin-top:10px}@keyframes s{to{transform:rotate(1turn)}}</style>` +
+	`<div role="status"><i></i><b>%s</b>%s<small>Checking again every %s seconds.</small></div>`
 
 func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;").Replace(s)

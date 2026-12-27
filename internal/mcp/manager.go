@@ -178,7 +178,14 @@ func (m Manager) Sharing(ctx context.Context, name, action, revision string) err
 	})
 }
 
-var targets = []string{"claude", "codex"}
+// targets are the AI tools a server can be turned on in.
+var targets = func() []string {
+	all := []string{"claude", "codex"}
+	for _, c := range clients {
+		all = append(all, c.name)
+	}
+	return all
+}()
 
 func (m Manager) approvalPath(target string) string {
 	id := sha256.Sum256([]byte(filepath.Clean(nativeConfigPath(target)) + "\x00" + filepath.Clean(m.Library.Dir())))

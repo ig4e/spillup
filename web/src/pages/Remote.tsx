@@ -1,195 +1,134 @@
-import { Popover } from "@heroui/react";
-import { ChevronRight, KeyRound, Link2, MonitorSmartphone, Play } from "lucide-react";
-import { useState } from "react";
+import { PageBar } from "../components/PageBar";
+import { Hash, Link2, MonitorSmartphone, Play, Wrench } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverDescription, GlassPopoverTitle, GlassPopoverTrigger } from "@/components/liquid-glass/glass-popover";
+import { BatteryOf } from "../components/Battery";
 import { Button } from "../components/Button";
-import { TaskLog } from "../components/TaskProgress";
-import { Group, GroupSkeleton, IconTile, LargeTitle, Row, osName } from "../components/ui";
-import { RemoteStream } from "../components/RemoteStream";
 import { OsTile } from "../components/brand";
-import { api } from "../lib/api";
-import { useAction, useQuery, useTaskProgress } from "../lib/hooks";
+import { ActionMenu, ChoiceMenu } from "../components/Menu";
+import { LoadingPane, Spinner } from "../components/Progress";
+import { RemoteStream } from "../components/RemoteStream";
+import { TaskLog } from "../components/TaskProgress";
+import { Dot, IconTile, Problem, osName } from "../components/ui";
+import { InBar } from "../lib/surface";
+import { api, localDashboard } from "../lib/api";
+import { targetOf } from "../lib/fleet";
+import { navigate, useAction, useParam, useQuery, useTaskProgress } from "../lib/hooks";
 import type { Machine, RemoteHost } from "../lib/types";
 
-interface Streaming {
-  host: RemoteHost;
-  machine: string;
-  appId: number;
-  title: string;
-}
+interface Streaming { host: RemoteHost; machine: string; target: string | null; appId: number; title: string }
 
-/** Remote desktop to any of your machines: pick one and an app, and it streams right here. */
+/** Remote desktop to any of your machines, right here. */
 export function RemotePage() {
   const [streaming, setStreaming] = useState<Streaming | null>(null);
-  if (streaming) return <RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} title={streaming.title} onEnd={() => setStreaming(null)} />;
-  return <RemoteBrowser onStart={setStreaming} />;
+  if (streaming) return <RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} />;
+  return <Desktops onStart={setStreaming} />;
 }
 
-function RemoteBrowser({ onStart }: { onStart: (stream: Streaming) => void }) {
-  const remote = useQuery(api.remote, 5000);
-  const machines = useQuery(api.localManagedMachines, 15000);
+function Desktops({ onStart }: { onStart: (s: Streaming) => void }) {
+  const remote = useQuery(api.remote, 6000);
+  const machines = useQuery(api.localManagedMachines, 15_000);
   const { pending, run } = useAction();
   const { progress, setProgress, connectionError } = useTaskProgress("remote");
+  const wanted = useParam("on");
   const st = remote.data;
   const all = machines.data?.machines ?? [];
-  const available = all.filter(m => m.online && !m.expired);
-  const pinHosts = available.filter(m => m.is_self ? st?.sunshine_running : st?.hosts.some(h => h.machine === m.name && h.state !== "Offline"));
-  const selectedHost = new URLSearchParams(window.location.search).get("hostId");
+  // At the machine itself, its own screen would only show itself.
+  const hosts = useMemo(() => (st?.hosts ?? []).filter(h => !(localDashboard && all.some(m => m.is_self && m.name === h.machine)))
+    .sort((a, b) => Number(b.machine === wanted) - Number(a.machine === wanted) || (a.machine || a.name).localeCompare(b.machine || b.name)), [st, all, wanted]);
+  const online = all.filter(m => m.online && !m.expired);
+  const setUp = async () => { if (await run("setup", api.remoteSetup)) setProgress({ running: true, done: false, log: [] }); };
+  const pair = () => run("sync", api.remoteSync, remote.reload);
 
-  const setUp = async () => {
-    if (await run("setup", api.remoteSetup)) setProgress({ running: true, done: false, log: [] });
-  };
-
-  const ready = st?.web_running;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <LargeTitle bleed title="Remote" />
-      <div className="mx-auto w-full min-w-0 max-w-[760px] overflow-y-auto px-1 pb-4">
-        {progress ? (
-          <TaskLog
-            progress={progress}
-            connectionError={connectionError}
-            hint="Approve the administrator prompt on this machine."
-            onRetry={() => setProgress(null)}
-            onDone={() => {
-              setProgress(null);
-              void remote.reload();
-            }}
-          />
-        ) : !st ? (
-          remote.error ? <p role="alert" className="break-words text-sm text-muted">{remote.error.message}</p> : <GroupSkeleton rows={2} />
-        ) : !ready ? (
-          <Group footer={st.problem || "Install Sunshine and Moonlight to connect over your Tailnet."}>
-            <Row icon={<IconTile icon={MonitorSmartphone} color="teal" />} title={pending === "setup" ? "Setting up…" : st.web_installed ? "Repair remote desktop" : "Set up remote desktop"} busy={pending === "setup"} tone="accent" onPress={pending ? undefined : setUp} />
-          </Group>
-        ) : st.hosts.length === 0 ? (
-          <Group footer="Set up remote desktop on the other machine, then pair it here.">
-            <Row icon={<IconTile icon={MonitorSmartphone} color="gray" />} title="No paired machines" />
-          </Group>
-        ) : (
-          <div className="grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2">
-            {[...st.hosts].sort((a, b) => Number(String(b.id) === selectedHost) - Number(String(a.id) === selectedHost) || (a.machine || a.name).localeCompare(b.machine || b.name)).map((h) => (
-              <HostCard
-                key={h.id}
-                host={h}
-                machine={all.find((m) => m.name === h.machine)}
-                pairing={pending === "sync"}
-                onPair={() => run("sync", api.remoteSync, remote.reload)}
-                onStart={(appId, title) => onStart({ host: h, machine: h.machine || h.name, appId, title })}
-              />
-            ))}
-          </div>
-        )}
-        {ready && !progress && remote.refreshError ? (
-          <Group footer={remote.refreshError.message}>
-            <Row title="Showing the last machine list" value="Retry" onPress={() => void remote.reload()} />
-            <Row title="Repair remote desktop" tone="accent" busy={pending === "setup"} onPress={pending ? undefined : setUp} />
-          </Group>
-        ) : null}
-        {ready && !progress ? (
-          <div className="mt-5 flex min-w-0 flex-wrap items-center gap-2">
-            {available.some(m => !m.is_self) ? <Button size="sm" variant="secondary" isPending={pending === "sync"} onPress={() => run("sync", api.remoteSync, remote.reload)}>
-              <Link2 className="size-4" /> Pair machines
-            </Button> : null}
-            {pinHosts.length ? <PinPopover machines={pinHosts} /> : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
+    <>
+      <PageBar title="Remote" actions={st?.web_running ? <>
+        {online.length ? <MoonlightPin machines={online} /> : null}
+        <ActionMenu label="More" actions={[
+          { id: "pair", label: "Find and Pair Machines", icon: <Link2 />, onSelect: () => void pair() },
+          { id: "repair", label: "Repair Remote Desktop", icon: <Wrench />, onSelect: () => void setUp() },
+        ]} />
+      </> : undefined} />
+        {progress ? <TaskLog progress={progress} connectionError={connectionError} hint="Approve the administrator prompt on this machine." onRetry={() => setProgress(null)} onDone={() => { setProgress(null); void remote.reload(); }} />
+          : !st ? remote.error ? <Problem title="Remote desktop didn’t answer" action={<Button variant="secondary" onPress={remote.reload}>Try Again</Button>}>{remote.error.message}</Problem> : <LoadingPane>Looking for your desktops…</LoadingPane>
+          : !st.web_running ? (
+            <Empty icon={<IconTile icon={MonitorSmartphone} color="indigo" size="lg" />} title={st.web_installed ? "Remote desktop stopped" : "See your other screens here"}
+              text={st.web_installed ? st.problem || "Repairing sets it up again." : "spillup installs Sunshine and Moonlight, and pairs your machines by itself."}
+              action={localDashboard ? <Button size="lg" isPending={pending === "setup"} onPress={setUp}>{st.web_installed ? "Repair" : "Set Up"}</Button> : undefined} />
+          ) : !hosts.length ? (
+            <Empty icon={<IconTile icon={MonitorSmartphone} color="gray" size="lg" />} title="No other desktops yet" text="Set up remote desktop on another machine, and it appears here by itself."
+              action={<Button size="lg" isPending={pending === "sync"} icon={<Link2 />} onPress={pair}>Look Now</Button>} />
+          ) : (
+            <div className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+              {hosts.map(h => {
+                const machine = all.find(m => m.name === h.machine);
+                return <HostCard key={h.id} host={h} machine={machine} pairing={pending === "sync"} onPair={pair}
+                  onStart={(appId, title) => onStart({ host: h, machine: h.machine || h.name, target: machine?.is_self ? null : h.machine ?? null, appId, title })} />;
+              })}
+            </div>
+          )}
+    </>
   );
 }
 
-function HostCard({
-  host,
-  machine,
-  pairing,
-  onPair,
-  onStart,
-}: {
-  host: RemoteHost;
-  machine?: Machine;
-  pairing: boolean;
-  onPair: () => void;
-  onStart: (appId: number, title: string) => void;
-}) {
+function Empty({ icon, title, text, action }: { icon: React.ReactNode; title: string; text: string; action?: React.ReactNode }) {
+  return <div className="pane min-h-[50dvh]">{icon}<h2 className="mt-1">{title}</h2><p>{text}</p>{action ? <div className="mt-2">{action}</div> : null}</div>;
+}
+
+function HostCard({ host, machine, pairing, onPair, onStart }: { host: RemoteHost; machine?: Machine; pairing: boolean; onPair: () => void; onStart: (appId: number, title: string) => void }) {
   const online = machine?.online ?? host.state !== "Offline";
+  const apps = useQuery(() => (host.paired && online ? api.remoteApps(host.id) : Promise.resolve([])), 20_000, JSON.stringify(["remoteApps", host.id, host.paired, online]));
+  const list = apps.data ?? [];
+  const desktop = list.find(a => a.title.toLowerCase() === "desktop") ?? list[0];
+  const others = list.filter(a => a !== desktop);
+  const name = host.machine || host.name;
   return (
-    <section className="group-list min-w-0 rounded-2xl bg-surface p-1">
-      <div className="flex min-w-0 items-center gap-3 px-3 py-3">
+    <section className="host-card" aria-label={name}>
+      <div className="flex min-w-0 items-center gap-3">
         <OsTile os={machine?.os} dim={!online} size="lg" />
         <div className="min-w-0 flex-1">
-          <h2 className="break-words text-[16px] font-semibold leading-tight">{host.machine || host.name}</h2>
-          <div className="mt-0.5 text-[13px] text-muted">{!online ? "Offline" : !host.paired ? "Pairing required" : osName(machine?.os)}</div>
+          <h2 className="truncate text-[17px] font-semibold leading-tight">{name}</h2>
+          <div className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><Dot tone={online ? "success" : "muted"} />{online ? osName(machine?.os) : "Offline"}{host.state === "Busy" ? " · in use" : ""}</div>
         </div>
+        {machine && online ? <BatteryOf target={targetOf(machine)} /> : null}
       </div>
-      {!host.paired && machine?.online && !machine.expired ? (
-        <Button className="m-2" size="sm" variant="secondary" isPending={pairing} onPress={onPair}>Pair</Button>
-      ) : host.paired && online ? <HostApps host={host} onStart={onStart} /> : null}
+      <div className="mt-4 flex items-center gap-2">
+        {!online ? <span className="text-[13px] text-muted">It opens here once it’s on.</span>
+          : !host.paired ? <Button size="md" className="flex-1" isPending={pairing} icon={<Link2 />} onPress={onPair}>Pair</Button>
+          : desktop ? <>
+            <Button size="md" className="flex-1" icon={<Play />} onPress={() => onStart(desktop.app_id, desktop.title)}>Connect</Button>
+            <ActionMenu label={`Open on ${name}`} actions={[
+              ...others.map(a => ({ id: String(a.app_id), label: a.title, icon: <Play />, onSelect: () => onStart(a.app_id, a.title) })),
+              { id: "terminal", label: "Terminal", onSelect: () => navigate(`/terminal?on=${encodeURIComponent(name)}`) },
+              { id: "files", label: "Files", onSelect: () => navigate(`/files?on=${encodeURIComponent(name)}`) },
+            ]} />
+          </> : apps.loading ? <span role="status" className="waiting text-[14px]"><Spinner size={16} />Reading its apps…</span> : <span className="text-[13px] text-muted">{apps.error ? "Its app list didn’t load. Trying again…" : "Sunshine publishes no apps there."}</span>}
+      </div>
     </section>
   );
 }
 
-function HostApps({ host, onStart }: { host: RemoteHost; onStart: (id: number, title: string) => void }) {
-  const apps = useQuery(() => api.remoteApps(host.id), 15000, JSON.stringify(["remoteApps", host.id, host.machine || host.name]));
-  const list = [...(apps.data ?? [])].sort((a, b) => Number(b.title.toLowerCase() === "desktop") - Number(a.title.toLowerCase() === "desktop") || a.title.localeCompare(b.title));
-  return list.length ? (
-    <div className="border-t border-border/70 px-1">
-      {list.map((app) => (
-        <button key={app.app_id} type="button" onClick={() => onStart(app.app_id, app.title)}
-          className="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[14px] hover:bg-surface-hover focus-visible:outline-accent">
-          <Play aria-hidden className="size-3.5 shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 break-words">{app.title}</span>
-          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted" />
-        </button>
-      ))}
-    </div>
-  ) : (
-    <p className="break-words px-3 pb-3 text-xs text-muted">{apps.error ? "Couldn’t read the app list. Retrying…" : apps.data ? "No apps published by Sunshine." : "Loading apps…"}</p>
-  );
-}
-
-/** For Moonlight, the app: enter the PIN it shows, and the machine it's pairing with confirms it. */
-function PinPopover({ machines }: { machines: Machine[] }) {
+/** For the Moonlight app: the PIN it shows, confirmed on the machine it is pairing with. */
+function MoonlightPin({ machines }: { machines: Machine[] }) {
+  const [open, setOpen] = useState(false);
   const [pin, setPin] = useState("");
-  const [machine, setMachine] = useState(machines[0].name);
-  const selected = machines.find(m => m.name === machine);
+  const [name, setName] = useState(machines[0].name);
   const { pending, run } = useAction();
+  const machine = machines.find(m => m.name === name) ?? machines[0];
+  useEffect(() => { if (!open) setPin(""); }, [open]);
+  const pair = async () => { if (await run("pin", () => api.sunshinePin(machine.is_self ? null : machine.name, pin))) setOpen(false); };
   return (
-    <Popover>
-      <Button size="sm" variant="secondary">
-        <KeyRound className="size-3.5" /> Moonlight PIN
-      </Button>
-      <Popover.Content placement="bottom end" className="w-72 max-w-[calc(100vw-2rem)]">
-        <Popover.Dialog className="flex flex-col gap-3 p-3.5">
-          <div className="text-[13px] font-semibold">Pair the Moonlight app</div>
-          <p className="text-xs text-muted">Enter the four-digit PIN from Moonlight.</p>
-          <select
-            value={selected?.name ?? ""}
-            onChange={(e) => setMachine(e.target.value)}
-            className="rounded-lg bg-surface px-2.5 py-1.5 text-[13px] outline-none"
-            aria-label="The machine Moonlight is pairing with"
-          >
-            {!selected ? <option value="">Choose a host</option> : null}
-            {machines.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.is_self ? `${m.name} (this machine)` : m.name}
-              </option>
-            ))}
-          </select>
-          <input
-            inputMode="numeric"
-            maxLength={4}
-            placeholder="1234"
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
-            aria-label="Moonlight's PIN"
-            className="rounded-lg bg-surface px-2.5 py-1.5 text-center font-mono text-[18px] tracking-[0.4em] outline-none focus:ring-2 focus:ring-accent/50"
-          />
-          <Button size="sm" isDisabled={pin.length !== 4 || !selected} isPending={pending === "pin"}
-            onPress={selected ? () => run("pin", () => api.sunshinePin(selected.is_self ? null : selected.name, pin), () => setPin("")) : undefined}>
-            Pair
-          </Button>
-        </Popover.Dialog>
-      </Popover.Content>
-    </Popover>
+    <GlassPopover open={open} onOpenChange={setOpen} tempo="quick">
+      <GlassPopoverTrigger aria-label="Pair the Moonlight app" className="!h-11 w-11 !px-0 lg:!h-9 lg:w-9 [&_svg]:!size-[19px] lg:[&_svg]:!size-4"><Hash /></GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" align="end"><InBar.Provider value={false}>
+        <GlassPopoverTitle>Pair the Moonlight app</GlassPopoverTitle>
+        <GlassPopoverDescription>Type the four digits it shows.</GlassPopoverDescription>
+        <div className="flex items-center justify-between gap-2 px-1 text-[13px]"><span>Machine</span>
+          <ChoiceMenu label="Machine" value={machine.name} onChange={setName} options={machines.map(m => ({ id: m.name, label: m.name }))} /></div>
+        <input inputMode="numeric" autoComplete="one-time-code" maxLength={4} placeholder="0000" aria-label="Moonlight’s PIN" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))}
+          onKeyDown={e => { if (e.key === "Enter" && pin.length === 4) void pair(); }} className="field text-center font-mono text-[20px] tracking-[0.4em]" />
+        <div className="flex gap-2"><GlassPopoverClose>Cancel</GlassPopoverClose><Button size="md" className="flex-1" isDisabled={pin.length !== 4} isPending={pending === "pin"} onPress={pair}>Pair</Button></div>
+      </InBar.Provider></GlassPopoverContent>
+    </GlassPopover>
   );
 }

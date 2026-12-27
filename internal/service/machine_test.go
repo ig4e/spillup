@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -34,6 +35,13 @@ type fakeTailnet struct {
 	lastSeen map[string]time.Time
 	peerAPI  map[string]string
 	cutOff   map[string]bool // online, but nobody can reach it
+	silent   map[string]bool // its own Tailscale doesn't answer it
+}
+
+func (n *fakeTailnet) setSilent(name string, silent bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.silent[name] = silent
 }
 
 func (n *fakeTailnet) setOnline(name string, online bool) {
@@ -68,6 +76,9 @@ type seenFrom struct {
 func (s seenFrom) Status(context.Context) (tailnet.Status, error) {
 	s.net.mu.Lock()
 	defer s.net.mu.Unlock()
+	if s.net.silent[s.self] {
+		return tailnet.Status{}, errors.New("no answer in time")
+	}
 	st := tailnet.Status{Running: true, Self: tailnet.Node{Name: s.self, IP: "127.0.0.1", UserID: 1, Online: s.net.online[s.self]}}
 	for name, online := range s.net.online {
 		if name != s.self {
@@ -200,6 +211,7 @@ type testTailnet struct {
 func newTestTailnet(t *testing.T) *testTailnet {
 	return &testTailnet{t: t, all: map[string]*testMachine{}, ports: map[int]bool{}, net: &fakeTailnet{
 		online: map[string]bool{}, lastSeen: map[string]time.Time{}, peerAPI: map[string]string{}, cutOff: map[string]bool{},
+		silent: map[string]bool{},
 	}}
 }
 

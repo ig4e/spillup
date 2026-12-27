@@ -113,22 +113,24 @@ type Main struct {
 
 // Report is a machine's state, for the other machines and for `spinup status`.
 type Report struct {
-	Rollout          bool              `json:"rollout,omitempty"`
-	Name             string            `json:"name"`
-	Hold             config.Hold       `json:"hold"`
-	Version          string            `json:"version"`
-	Leading          bool              `json:"leading"`
-	Starting         bool              `json:"starting,omitempty"`
-	Epoch            int64             `json:"epoch"`
-	Leader           string            `json:"leader"`
-	LeaderAddr       string            `json:"leader_addr,omitempty"`
-	Synced           *Sync             `json:"synced,omitempty"`
-	ManagedProxyPort int               `json:"managed_proxy_port,omitempty"`
-	ProxyRunning     bool              `json:"proxy_running"`
-	Waiting          string            `json:"waiting,omitempty"`
-	InFlight         int               `json:"in_flight,omitempty"`
-	Accounts         []logins.Summary  `json:"accounts,omitempty"`
-	Peers            []leadership.Peer `json:"peers,omitempty"`
+	Rollout          bool        `json:"rollout,omitempty"`
+	Name             string      `json:"name"`
+	Hold             config.Hold `json:"hold"`
+	Version          string      `json:"version"`
+	Leading          bool        `json:"leading"`
+	Starting         bool        `json:"starting,omitempty"`
+	Epoch            int64       `json:"epoch"`
+	Leader           string      `json:"leader"`
+	LeaderAddr       string      `json:"leader_addr,omitempty"`
+	Synced           *Sync       `json:"synced,omitempty"`
+	ManagedProxyPort int         `json:"managed_proxy_port,omitempty"`
+	ProxyRunning     bool        `json:"proxy_running"`
+	Waiting          string      `json:"waiting,omitempty"`
+	// Recovering: this machine had the accounts, let go of them, and takes them back by itself.
+	Recovering bool              `json:"recovering,omitempty"`
+	InFlight   int               `json:"in_flight,omitempty"`
+	Accounts   []logins.Summary  `json:"accounts,omitempty"`
+	Peers      []leadership.Peer `json:"peers,omitempty"`
 	// Own are the model families this machine serves with its own logins; OwnRunning is their proxy.
 	Own        []string `json:"own,omitempty"`
 	HubOnly    bool     `json:"hub_only,omitempty"`

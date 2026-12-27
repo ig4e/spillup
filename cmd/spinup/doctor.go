@@ -122,7 +122,11 @@ func networkSection(ctx context.Context) doctor.Section {
 		})
 	}
 	wg.Wait()
-	return doctor.Network(st, paths, time.Now())
+	section := doctor.Network(st, paths, time.Now())
+	if st.Running && !tailnet.MayManage(ctx) {
+		section.Checks = append(section.Checks, doctor.NotTailscaleOperator())
+	}
+	return section
 }
 
 func accountsSection(ctx context.Context) doctor.Section {
@@ -183,12 +187,17 @@ func t3Section(ctx context.Context) doctor.Section {
 	if err != nil {
 		return doctor.T3(doctor.T3Facts{App: t3code.AppPresent(t3.Home)})
 	}
-	f := doctor.T3Facts{Installed: true, App: true, ServiceAtBoot: t3.ServiceAtBoot(ctx), LinkingOn: t3.LinkingOn(), NetworkAccess: t3.NetworkAccess(), AwaitsRestart: t3.AwaitsRestart(selfTailnetIP(ctx)), StaleQuotaKeys: staleT3QuotaSources(ctx, t3)}
+	f := doctor.T3Facts{Installed: true, App: true, StartsAsChosen: t3.StartsWith(ctx) == t3Startup(), Startup: string(t3Startup()), LinkingOn: t3.LinkingOn(), NetworkAccess: t3.NetworkAccess(), AwaitsRestart: t3.AwaitsRestart(selfTailnetIP(ctx)), StaleQuotaKeys: staleT3QuotaSources(ctx, t3)}
 	linked, err := t3.Linked(ctx)
 	if err != nil {
 		f.Problem = err.Error()
 	}
 	f.Linked = t3code.LinkCount(linked)
+	if st, err := (tailnet.CLI{Bin: tailscaleBin()}).Status(ctx); err == nil {
+		if access, err := t3.Access(ctx, st); err == nil {
+			f.Ending = access.Ending(time.Now())
+		}
+	}
 	return doctor.T3(f)
 }
 

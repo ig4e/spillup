@@ -70,7 +70,7 @@ function overview(): Overview {
           may_have_led: false,
         })),
     },
-    settings: { port: 8317, proxy_port: 8327, failover_after_seconds: 180, auto_failback: true, library: "~/.spinup", device_access: true, terminals: true, device_url: "http://desktop.tail1234.ts.net:8320" },
+    settings: { port: 8317, proxy_port: 8327, failover_after_seconds: 180, auto_failback: true, library: "~/.spinup", device_access: true, terminals: true, device_url: "http://desktop.tail1234.ts.net:8320", can_secure: true, device_https: false },
     router_url: "http://desktop.tail1234.ts.net:8317",
     dashboard_url: "http://desktop.tail1234.ts.net:8317/management.html",
   };
@@ -96,6 +96,32 @@ function machines(): Machines {
   };
 }
 
+const door: Record<string, string> = { dashboard: "trust", control: "trust", terminal: "once", files: "local", desktop: "always", clipboard: "trust" };
+let asking = new URLSearchParams(window.location.search).has("asking");
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 + 60_000).toISOString();
+const today = (back: number) => { const d = new Date(Date.now() - back * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+function mockLinks(name: string) {
+  const other = name === "laptop" ? "desktop" : "laptop";
+  return {
+    clients: [
+      { id: `${name}-1`, kind: "phone", os: "iOS", device: "phone", connected: name === "desktop", since: ago(86400 * 20), last_used: ago(300), expires: inDays(name === "desktop" ? 29 : 3) },
+      ...(name === "desktop" ? [{ id: "tablet", kind: "tablet", os: "Android", device: "tablet", since: ago(86400 * 28), last_used: ago(86400 * 28), expires: inDays(1) }] : []),
+      { id: `${name}-2`, kind: "agents", label: "T3 Code", device: other, since: ago(86400 * 5), last_used: ago(3000), expires: inDays(25) },
+    ],
+    links: [{ environment_id: `env-${other}`, label: other, device: other, urls: [`http://${other}.tail1234.ts.net:3773`], access: "full-access", status: "reachable", last_used: ago(3000), expires: inDays(25) }],
+    codes: [],
+  };
+}
+
+function mockUsage(name: string, days: number) {
+  const models: [string, string, number][] = [["claude", "claude-opus-5-6", 9e7], ["codex", "gpt-6.3-astra", 4e7], ["claude", "claude-sonnet-5-6", 2.4e7], ["codex", "gpt-6.2-sol", 1.1e7], ["antigravity", "gemini-3-flash", 4e6], ["grok", "grok-5", 1.5e6]];
+  return { sources: [`${name}|claude|/c|1`, `${name}|codex|/x|1`, `${name}|antigravity|/a|1`, `${name}|grok|/g|1`], buckets: Array.from({ length: days }, (_, i) => models.map(([provider, model, n], j) => {
+    const size = n * (0.35 + Math.abs(Math.sin(i * 1.7 + j + name.length)) * 0.9);
+    return { day: today(i), provider, model, input: size * 0.03, cached: size * 0.9, written: size * 0.05, output: size * 0.02, cost_usd: size / 1.6e6, sessions: 3, requests: Math.round(size / 9e4) };
+  })).flat() };
+}
+
 const doctor: Doctor = {
   failures: 1,
   sections: [
@@ -105,7 +131,7 @@ const doctor: Doctor = {
       checks: [
         { id: "network.connection", level: "ok", label: "Tailscale is up as laptop (100.101.12.4)" },
         { id: "network.path", level: "ok", label: "desktop: direct connection" },
-        { id: "network.path", level: "warn", label: "macbook: offline for 5 hours", fix: "turn it on, or ignore it if it's away" },
+        { id: "network.path", level: "warn", label: "macbook: offline for 5 hours", fix: "turn it on, or ignore it if it's away", action: { kind: "page", label: "Show Devices", target: "/machines" } },
       ],
     },
     {
@@ -117,7 +143,7 @@ const doctor: Doctor = {
     },
     {
       title: "Agents",
-      checks: [{ id: "agents.skills", level: "fail", label: "release-notes isn't installed here", fix: "spinup skills sync" }],
+      checks: [{ id: "agents.skills", level: "fail", label: "release-notes isn't installed here", fix: "spinup skills sync", action: { kind: "run", label: "Fix", target: "spinup skills sync" } }],
     },
     { title: "spinup", checks: [{ id: "spinup.version", level: "ok", label: "spinup v0.2.0-nightly.31 is the newest" }] },
   ],
@@ -139,8 +165,20 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       changes: [{ action: "Update", target: "~/.codex/AGENTS.md", detail: "Install the managed agent configuration" }],
       deferred: "Setup checks live credentials, skills, native packages, remote desktop, T3 peer links and boot services when it runs." };
   }
+  if (method === "GET" && path.startsWith("processes/detail")) {
+    await wait(250);
+    return { pid: Number(path.split("pid=")[1]), name: "t3code", user: "alex", threads: 31, parent: 1, parent_name: "systemd", started: ago(5400), path: "/opt/t3code/t3code", command: "/opt/t3code/t3code --type=renderer --lang=en-US" };
+  }
   if (method === "GET" && path.startsWith("own/signin?")) return { status: "ok" };
-  if (method === "GET" && fullPath.endsWith("stats")) return mockStats(viewing ?? "laptop");
+  if (method === "GET" && /(^|\/)stats(\?|$)/.test(fullPath)) return mockStats(viewing ?? "laptop");
+  if (method === "GET" && path.startsWith("files?")) {
+    const at = new URLSearchParams(path.slice(6)).get("path") ?? "";
+    return { path: at, entries: at === "Downloads" ? [{ name: "Screenshots", folder: true, modified: ago(9000) }, { name: "release-notes.pdf", size: 482_113, modified: ago(700) }, { name: "sunset.jpg", size: 3_910_224, modified: ago(86400) }, { name: "spillup.zip", size: 48_220_113, modified: ago(86400 * 3) }]
+      : [{ name: "Documents", folder: true, modified: ago(86400) }, { name: "Downloads", folder: true, modified: ago(700) }, { name: "Pictures", folder: true, modified: ago(86400 * 9) }] };
+  }
+  if (method === "GET" && path.startsWith("t3/usage?")) return mockUsage(viewing ?? fleet.self, Number(new URLSearchParams(path.split("?")[1]).get("days")));
+  if (method === "GET" && path.startsWith("tools/usage?")) return { updated: ago(20), reading: false, progress: 1, days: { [today(0)]: { tools: { Bash: 412, Read: 230, Edit: 188, Write: 64, WebSearch: 21 }, servers: { plane: 48, "t3-code": 33, context7: 12 } } } };
+  if (method === "GET" && path.startsWith("t3/pair/")) return { waiting: Date.now() - Number(path.split("code-")[1]) < 5000 };
   if (method === "GET") {
     switch (path) {
       case "overview":
@@ -148,9 +186,9 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       case "machines":
         return machines();
       case "machines/managed":
-        return { machines: machines().machines.filter(m => m.online && m.hold).map(m => ({
+        return { machines: [...machines().machines.filter(m => m.online && m.hold).map(m => ({
           ...m, terminals: true, is_self: m.name === (viewing ?? fleet.self),
-        })) };
+        })), { name: "nas", os: "linux", ip: "100.80.4.2", online: false, last_seen: ago(7200), yours: true, hold: "never", can_wake: true }] };
       case "doctor":
         await wait(900);
         return doctor;
@@ -247,10 +285,12 @@ export async function mock(method: string, fullPath: string, body: any): Promise
         return [];
       case "setup":
         return { running: false, done: false, log: [] };
+      case "access": return { machine: viewing ?? fleet.self, editable: !viewing, modes: door, waiting: asking && !viewing ? [{ id: "q1", device: "phone", capability: "terminal", asked: ago(4) }] : [], remembered: [{ device: "phone", capability: "files", since: ago(86400 * 2) }] };
+      case "t3/links": return mockLinks(viewing ?? fleet.self);
       case "t3/phones":
         return { phones: viewing === "desktop" ? [{ name: "phone", kind: "phone", count: 1 }] : [] };
       case "t3":
-        return { installed: true, app: true, port: 3773, address: "http://desktop.tail1234.ts.net:3773", linked: '[{"url":"http://100.88.30.17:3773","label":"desktop"}]' };
+        return { installed: true, app: true, has_app: true, startup: viewing ? "app" : "service", port: 3773, address: `http://${viewing ?? fleet.self}.tail1234.ts.net:3773`, linked: '[{"url":"http://100.88.30.17:3773","label":"desktop"}]' };
       case "update/fleet":
         return { output: "Fleet rollout to v0.4.1\n[1/2] laptop (v0.4.0)  ready to update\n[2/2] desktop (v0.4.0)  active account holder deferred" };
       case "update":
@@ -263,6 +303,10 @@ export async function mock(method: string, fullPath: string, body: any): Promise
   }
   if (path.startsWith("own/signin?")) return { status: "ok" };
   switch (path) {
+    case "access": Object.assign(door, body.modes); return { message: "Saved." };
+    case "access/answer": asking = false; return { message: body.allow ? "Allowed phone." : "Refused phone." };
+    case "access/ask": case "access/forget": case "access/unlock": case "remote/open": case "remote/clipboard/write": case "t3/revoke": case "t3/unlink": case "t3/startup":
+      return { message: "Done." };
     case "t3/desktop":
       throw new Error("Open the live dashboard to connect your desktop app.");
     case "own":
@@ -292,6 +336,15 @@ export async function mock(method: string, fullPath: string, body: any): Promise
       return { message: "Updating. spillup restarts in a minute; this page reconnects by itself." };
     case "restart":
       return { message: "Restarting spillup. This page reconnects in a few seconds." };
+    case "machines/wake":
+      await wait(600);
+      return { message: "Waking nas." };
+    case "settings/https":
+      await wait(900);
+      return { message: "Your devices use HTTPS now." };
+    case "power":
+      await wait(600);
+      return { message: "Going to sleep." };
     case "processes/end":
       return { message: body.force ? "Ended it." : "Asked it to quit." };
     case "ssh/enable":
@@ -302,7 +355,7 @@ export async function mock(method: string, fullPath: string, body: any): Promise
     case "settings/access":
       return { message: "Saved." };
     case "t3/pair":
-      return { code: "MOCKPAIR42" };
+      return { code: "MOCKPAIR42", id: `code-${Date.now()}`, expires: new Date(Date.now() + (body.minutes ?? 10) * 60_000).toISOString() };
     case "update/auto":
       return { message: body.auto ? "spillup now updates itself when a new version is out." : "Automatic updates are off." };
     case "own/signin":
@@ -390,6 +443,10 @@ function mockStats(name: string) {
       cpu: Math.max(2, seed.cpu + wave * 12 + Math.random() * 6),
       mem_used: seed.mem * gb * (0.48 + wave * 0.03),
       disk_used: 610 * gb,
+      swap_used: 1.2 * gb,
+      temp: 48 + wave * 6,
+      read_rate: 2.1e6 * (1.2 + wave),
+      write_rate: 8e5 * (1.2 + wave),
       load1: seed.cores * (seed.cpu / 100) * (1 + wave * 0.2),
       rx_rate: 1.2e6 * (1.5 + wave) + Math.random() * 3e5,
       tx_rate: 3.4e5 * (1.4 + wave) + Math.random() * 1e5,
@@ -402,16 +459,21 @@ function mockStats(name: string) {
   const names = seed.os === "windows"
     ? ["t3code.exe", "spinup.exe", "cli-proxy-api.exe", "chrome.exe", "Code.exe", "node.exe", "tailscaled.exe", "explorer.exe", "dwm.exe", "claude.exe"]
     : ["t3code", "spinup", "cli-proxy-api", "chromium", "node", "claude", "codex", "tailscaled", "Hyprland", "go"];
+  names.push(...Array.from({ length: 40 }, (_, i) => names[i % names.length]));
   const processes = names.map((n, i) => ({
     pid: 1200 + i * 37,
     name: n,
     cpu: Math.max(0, (seed.cpu / (i + 1.4)) * (1 + Math.sin(now / 3000 + i) * 0.4)),
-    mem: (900 / (i + 1)) * mb + i * 40 * mb,
+    mem: (900 / (i + 1)) * mb + (i % 9) * 40 * mb,
+    threads: 4 + (i * 7) % 60,
   }));
   return {
     processes,
     process_count: 312,
-    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb },
+    cores: Array.from({ length: seed.cores }, (_, i) => Math.max(1, Math.min(100, seed.cpu * (1 + Math.sin(now / 2500 + i * 1.7))))),
+    battery: name === "laptop" ? { percent: 82, charging: true } : undefined,
+    volumes: seed.os === "windows" ? [{ name: "C:", used: 610 * gb, total: 1000 * gb }, { name: "D:", used: 1300 * gb, total: 2000 * gb }] : [{ name: "/", used: 610 * gb, total: 1000 * gb }],
+    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb, swap_total: 8 * gb },
     now: history[history.length - 1],
     history,
   };

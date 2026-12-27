@@ -1,89 +1,63 @@
-import { ChevronRight, ChevronsUpDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { api } from "../lib/api";
+import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { activityItems, type ActivityItem, type Outcome } from "../lib/activity";
+import { api } from "../lib/api";
 import { capitalize, relative } from "../lib/format";
 import { useQuery } from "../lib/hooks";
-import { Group, Row } from "./ui";
+import { ChoiceMenu } from "./Menu";
+import { Spinner } from "./Progress";
+import { Dot, Group, GroupSkeleton, Problem, Row } from "./ui";
 
-type Props = { picked: string | null; setPicked: (name: string) => void };
-const picker = "absolute inset-0 cursor-pointer opacity-0";
+const EVERY = "", PAGE = 15;
+const outcomes = [{ id: EVERY, label: "All" }, ...(["Failed", "Running", "Completed", "Accepted"] satisfies Outcome[]).map(id => ({ id, label: id }))];
 
-function Picker({ label, shown, children }: { label: string; shown: string; children: ReactNode }) {
-  return <Row title={label} accessory={<span className="flex min-w-0 items-center gap-1 text-muted">
-    <span className="truncate">{shown}</span><ChevronsUpDown aria-hidden className="size-3.5 shrink-0" />{children}
-  </span>} />;
-}
-
-export function ActivityHistory({ picked, setPicked }: Props) {
-  const inventory = useQuery(api.localManagedMachines, 15000);
-  const hosts = (inventory.data?.machines ?? []).filter(machine => machine.online && !machine.expired);
-  const selected = hosts.find(machine => picked ? machine.name === picked : machine.is_self);
-  const machinePicker = hosts.length ? <Picker label="Machine" shown={selected?.name ?? "Choose"}>
-    <select aria-label="History machine" className={picker} value={selected?.name ?? ""} onChange={e => setPicked(e.target.value)}>
-      {!selected ? <option value="">Choose a machine</option> : null}
-      {hosts.map(host => <option key={host.name} value={host.name}>{host.name}</option>)}
-    </select>
-  </Picker> : null;
-  return <div className="min-h-0 overflow-auto">
-    {selected ? <Records key={selected.name} machine={selected.is_self ? null : selected.name} machinePicker={machinePicker} /> :
-      <Group>{machinePicker}<Row title={inventory.loading ? "Checking managed machines…" : inventory.error ? "Machine list unavailable" : "Choose an online managed machine"} /></Group>}
-  </div>;
-}
-
-function Records({ machine, machinePicker }: { machine: string | null; machinePicker: ReactNode }) {
+/** What dashboards changed on one machine, and how it went. */
+export function ActivityHistory({ machine }: { machine: string | null }) {
   const actions = useQuery(api.actionsOf(machine), 5000);
   const jobs = useQuery(api.jobsOf(machine), 5000);
-  const [area, setArea] = useState("");
-  const [result, setResult] = useState("");
+  const [area, setArea] = useState(EVERY);
+  const [result, setResult] = useState(EVERY);
+  const [limit, setLimit] = useState(PAGE);
+  const failed = actions.error ?? jobs.error;
+  if (failed && !actions.data && !jobs.data) return <Problem title="Couldn’t read what was done">{failed.message}</Problem>;
+  if (!actions.data && !jobs.data) return <GroupSkeleton rows={6} />;
   const records = activityItems(actions.data ?? [], jobs.data ?? []);
-  const areas = Array.from(new Set(records.map(row => row.area.name))).sort();
-  const filtered = records.filter(row => (!area || row.area.name === area) && (!result || row.outcome === result));
+  const areas = [...new Set(records.map(r => r.area.name))].sort();
+  const shown = records.filter(r => (!area || r.area.name === area) && (!result || r.outcome === result));
   return <>
     <Group>
-      {machinePicker}
-      <Picker label="Component" shown={area || "All"}>
-        <select aria-label="Activity component" value={area} onChange={e => setArea(e.target.value)} className={picker}>
-          <option value="">All components</option>
-          {(area && !areas.includes(area) ? [...areas, area] : areas).map(name => <option key={name}>{name}</option>)}
-        </select>
-      </Picker>
-      <Picker label="Outcome" shown={result || "All"}>
-        <select aria-label="Activity outcome" value={result} onChange={e => setResult(e.target.value)} className={picker}>
-          <option value="">All outcomes</option>
-          {(["Failed", "Running", "Completed", "Accepted"] satisfies Outcome[]).map(name => <option key={name}>{name}</option>)}
-        </select>
-      </Picker>
+      <Row title="Part" accessory={<ChoiceMenu label="Part" value={area} onChange={setArea} options={[{ id: EVERY, label: "All" }, ...areas.map(id => ({ id, label: id }))]} />} />
+      <Row title="Outcome" accessory={<ChoiceMenu label="Outcome" value={result} onChange={setResult} options={outcomes} />} />
     </Group>
-    <Group title="Recent actions and jobs">
-      {actions.error || actions.refreshError ? <Row title="Couldn’t refresh actions" subtitle={(actions.error ?? actions.refreshError)?.message} /> : null}
-      {jobs.error || jobs.refreshError ? <Row title="Couldn’t refresh jobs" subtitle={(jobs.error ?? jobs.refreshError)?.message} /> : null}
-      {filtered.map(item => <HistoryRow key={item.key} item={item} machine={machine} />)}
-      {!filtered.length ? <Row title={actions.loading || jobs.loading ? "Reading history…" : area || result ? "No matching records" : actions.error || jobs.error ? "No records available" : "No recent activity"} /> : null}
+    <Group title="Latest">
+      {shown.slice(0, limit).map(item => <Entry key={item.key} item={item} machine={machine} />)}
+      {shown.length > limit ? <Row tone="accent" title="Show More" onPress={() => setLimit(n => n + PAGE)} /> : null}
+      {shown.length ? null : <Row title={<span className="text-muted">{area || result ? "Nothing like that" : "Nothing yet"}</span>} />}
     </Group>
   </>;
 }
 
-function HistoryRow({ item, machine }: { item: ActivityItem; machine: string | null }) {
+const tone = { Failed: "danger", Completed: "success", Accepted: "success" } as const;
+
+function Entry({ item, machine }: { item: ActivityItem; machine: string | null }) {
   const { action, job } = item;
   const doctor = new URL("/doctor", window.location.origin);
   if (machine) doctor.searchParams.set("machine", machine);
   if (item.area.doctor) doctor.hash = "doctor-" + item.area.doctor;
-  const state = job ? capitalize(job.state) : item.outcome === "Failed" ? "Failed" : "Accepted";
-  return <details className="group/item px-4">
-    <summary className="flex cursor-pointer list-none items-center gap-3 py-2.5 [&::-webkit-details-marker]:hidden">
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-[16px] leading-snug lg:text-[14px]">{item.title}</span>
-        <time className="mt-0.5 block text-[13px] text-muted lg:text-xs" dateTime={item.at} title={new Date(item.at).toLocaleString()}>{item.area.name} · {relative(item.at)}</time>
-      </span>
-      <span className={`shrink-0 text-[14px] ${item.outcome === "Failed" ? "text-danger" : "text-muted"}`}>{state}</span>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted/60 transition-transform group-open/item:rotate-90" />
-    </summary>
-    <div className="space-y-1 pb-3 text-[14px] text-muted">
-      {action ? <p>{action.origin} · HTTP {action.status} · {action.elapsed_ms} ms</p> : null}
-      {job ? <p>Job {job.state}{job.total ? ` · Step ${job.step ?? 0} of ${job.total}` : ""} · Updated {new Date(job.updated).toLocaleString()}</p> : null}
-      {action?.id || job?.action_id ? <p className="break-all text-xs text-muted">Action ID <code>{action?.id ?? job?.action_id}</code></p> : null}
-      {item.outcome === "Failed" ? <a className="text-accent underline" href={doctor.pathname + doctor.search + doctor.hash}>Open Doctor{item.area.doctor ? ` · ${item.area.doctor === "cliproxyapi" ? "CLIProxyAPI" : item.area.doctor === "t3-code" ? "T3 Code" : capitalize(item.area.doctor)}` : ""}</a> : null}
-    </div>
-  </details>;
+  const state = job ? capitalize(job.state) : item.outcome === "Failed" ? "Failed" : "Done";
+  return (
+    <details className="group/item">
+      <summary className="group-row cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 break-words">{item.title}<small>{item.area.name} · <time dateTime={item.at} title={new Date(item.at).toLocaleString()}>{relative(item.at)}</time></small></span>
+        <span className="group-row-value inline-flex items-center gap-1.5">{item.outcome === "Running" ? <Spinner size={14} /> : <Dot tone={tone[item.outcome]} />}{state}</span>
+        <ChevronRight aria-hidden className="-mr-1 size-[18px] shrink-0 text-muted/60 transition-transform group-open/item:rotate-90" />
+      </summary>
+      <div className="space-y-1 px-4 pb-3.5 text-[14px] text-muted lg:px-3.5 lg:text-[12.5px]">
+        {action ? <p>From {action.origin} · answered {action.status} in {action.elapsed_ms} ms</p> : null}
+        {job ? <p>{job.total ? `Step ${job.step ?? 0} of ${job.total} · ` : ""}Updated {new Date(job.updated).toLocaleString()}</p> : null}
+        {action?.id || job?.action_id ? <p className="break-all">Number <code>{action?.id ?? job?.action_id}</code></p> : null}
+        {item.outcome === "Failed" ? <a className="inline-block py-1 text-accent" href={doctor.pathname + doctor.search + doctor.hash}>Open Doctor</a> : null}
+      </div>
+    </details>
+  );
 }

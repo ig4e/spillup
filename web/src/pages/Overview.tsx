@@ -1,75 +1,52 @@
-import { Alert } from "@heroui/react";
+import { PageBar } from "../components/PageBar";
 import { SetupPreview } from "../components/SetupPreview";
 import { Button } from "../components/Button";
-import { Crown, KeyRound, RefreshCw, Users } from "lucide-react";
+import { Crown, RefreshCw, Users } from "lucide-react";
 import { useState } from "react";
-import { useOverview } from "../App";
-import { Choice, Dot, Group, GroupSkeleton, IconTile, LargeTitle, Mono, Row, holdName, openPage, osName, pageHref } from "../components/ui";
-import { OsTile } from "../components/brand";
-import { OverviewActivity } from "../components/OverviewActivity";
+import { useOverview } from "../lib/overview";
+import { Choice, Group, GroupSkeleton, IconTile, Problem } from "../components/ui";
+import { Board, BoardActions, useBoard, type Widget } from "../components/Board";
+import { AccountsWidget, BatteriesWidget, ChecksWidget, DownloadsWidget, LimitsWidget, LinksWidget, LoadWidget, MachinesWidget, ShortcutsWidget, ToolsWidget, UsageWidget } from "../components/widgets";
 import { TaskLog } from "../components/TaskProgress";
 import { api } from "../lib/api";
-import { secondsAgo } from "../lib/format";
-import { useQuery, useTaskProgress } from "../lib/hooks";
+import type { Placed } from "../lib/board";
+import { targetOf, useOnlineMachines } from "../lib/fleet";
+import { useTaskProgress } from "../lib/hooks";
 import type { Overview } from "../lib/types";
 
 export function OverviewPage() {
   const overview = useOverview();
   if (overview.data && !overview.data.installed) return <NotSetUp />;
-  return <>
-    <LargeTitle title="Overview" />
-    {overview.data ? <InstalledOverview host={overview.data} stale={!!overview.refreshError} /> : overview.loading ? <GroupSkeleton rows={4} /> : <Group><Row title="Machine status unavailable" subtitle={overview.error?.message} /></Group>}
-  </>;
+  if (!overview.data) return <><PageBar title="Home" />{overview.loading ? <GroupSkeleton rows={4} /> : <Problem title="This machine didn’t answer" action={<Button variant="secondary" onPress={overview.reload}>Try Again</Button>}>{overview.error?.message}</Problem>}</>;
+  return <Home host={overview.data} />;
 }
 
-function InstalledOverview({ host, stale }: { host: Overview; stale: boolean }) {
-  const machines = useQuery(api.localManagedMachines, 15_000);
-  const skills = useQuery(api.skills);
-  const report = host.service;
-  const holder = report?.leading ? host.name : report?.leader;
-  const status = !report ? "Unavailable" : report.waiting ? "Waiting" : report.starting ? "Starting" :
-    report.leading ? (report.proxy_running ? "Serving here" : "Proxy stopped") : holder ? "Using shared accounts" : "Awaiting holder";
-  const healthy = !!report && !report.waiting && !report.starting && (report.leading ? report.proxy_running : !!holder);
-  const all = machines.data?.machines ?? [];
+const original: Placed[] = [
+  { id: "accounts", size: "s" }, { id: "checks", size: "s" }, { id: "load", size: "m" }, { id: "usage", size: "l" }, { id: "machines", size: "m" }, { id: "limits", size: "m" },
+  { id: "links", size: "m" }, { id: "downloads", size: "m" },
+];
 
+/** Your fleet at a glance: widgets you arrange yourself. */
+function Home({ host }: { host: Overview }) {
+  const { machines } = useOnlineMachines();
+  const widgets: Widget[] = [
+    { id: "accounts", title: "Accounts", sizes: ["s"], to: "/accounts", render: () => <AccountsWidget host={host} /> },
+    { id: "checks", title: "Doctor", sizes: ["s", "m"], to: "/doctor", render: size => <ChecksWidget size={size} /> },
+    { id: "load", title: "This Machine", sizes: ["m", "l"], to: "/activity", render: size => <LoadWidget name={host.name} size={size} /> },
+    { id: "machines", title: "Machines", sizes: ["m", "l"], to: "/machines", render: size => <MachinesWidget size={size} /> },
+    { id: "usage", title: "AI Usage", sizes: ["l", "m"], to: "/usage", render: size => <UsageWidget size={size} /> },
+    { id: "limits", title: "Limits", sizes: ["m", "l"], to: "/accounts", render: size => <LimitsWidget size={size} /> },
+    { id: "links", title: "T3 Code Links", sizes: ["m", "l"], to: "/t3", render: size => <LinksWidget size={size} /> },
+    { id: "downloads", title: "Newest Downloads", sizes: ["m", "l"], to: "/files", render: size => <DownloadsWidget size={size} /> },
+    { id: "batteries", title: "Batteries", sizes: ["m"], to: "/activity", render: () => <BatteriesWidget /> },
+    { id: "shortcuts", title: "Shortcuts", sizes: ["m"], render: () => <ShortcutsWidget /> },
+    ...machines.map((m): Widget => ({ id: `load:${m.name}`, title: `Load of ${m.name}`, sizes: ["m", "l"], to: "/activity", render: size => <LoadWidget name={m.name} size={size} target={targetOf(m)} /> })),
+    { id: "tools", title: "Most Used Tools", sizes: ["m", "l"], to: "/usage", render: size => <ToolsWidget size={size} /> },
+  ];
+  const board = useBoard("home", widgets, original);
   return <>
-    {host.service_problem || report?.waiting ? (
-      <Alert status={host.service_problem ? "danger" : "warning"} className="mb-4">
-        <Alert.Indicator /><Alert.Content>
-          <Alert.Title>{host.service_problem ? "Accounts service unavailable" : "Accounts service waiting"}</Alert.Title>
-          <Alert.Description>{host.service_problem || report?.waiting}</Alert.Description>
-        </Alert.Content>
-      </Alert>
-    ) : null}
-    <OverviewActivity host={host} />
-    <section className="mb-5 min-w-0" aria-label="Accounts service">
-      <div className="overview-service-heading">
-        <h2 className="flex-1 text-[16px] font-semibold">Accounts service</h2>
-        <a className="overview-link" href={pageHref("/accounts")} onClick={event => openPage(event, "/accounts")}>Accounts</a>
-      </div>
-      <div className="group-list overflow-hidden rounded-xl bg-surface">
-        <Row icon={<IconTile icon={KeyRound} color={healthy && !stale ? "green" : "gray"} />}
-          title={holder || "No account holder reported"}
-          subtitle={stale ? "Last reported holder" : "Account holder"}
-          accessory={<span className="flex items-center gap-1.5 text-right text-xs text-muted"><Dot tone={stale ? "muted" : healthy ? "success" : "warning"} />{status}</span>} />
-        <Row title="Proxy endpoint" value={host.router_url ? <Mono copy>{host.router_url}</Mono> : "Unavailable"} />
-        {report ? <Row title="Requests on this machine" value={report.in_flight ?? 0} /> : null}
-        {report?.leading ? <Row title="Shared logins" value={report.accounts?.length ?? 0} /> :
-          report?.synced ? <Row title="Last account sync" value={secondsAgo(report.synced.seconds_ago)} /> : null}
-      </div>
-    </section>
-
-    <Group title="Managed machines" footer={machines.refreshError ? "Showing the last verified machine list." : undefined}>
-      {all.length ? all.map(m => <Row key={m.name} icon={<OsTile os={m.os} />} title={m.name}
-        subtitle={[osName(m.os), m.ip].filter(Boolean).join(" · ")}
-        value={m.hold ? holdName[m.hold] : "Managed"} />) :
-        <Row title={machines.loading ? "Checking machines…" : machines.error ? "Machine list unavailable" : "No managed machines reported"} />}
-    </Group>
-    <Group title="Library">
-      <Row title="Shared skills" value={skills.data?.shared.filter(s => !s.private).length ?? "—"}
-        subtitle={skills.data ? `Estimated ${skills.data.token_estimate.toLocaleString()} tokens` : skills.error ? "Library unavailable" : undefined}
-        to="/skills" />
-    </Group>
+    <PageBar title="Home" actions={<BoardActions board={board} />} />
+    <Board board={board} />
   </>;
 }
 
@@ -93,14 +70,14 @@ function NotSetUp() {
   };
 
   const roles = [
-    { id: "hub", icon: Crown, color: "yellow", title: "Main", subtitle: "Works, and holds the logins for every machine. Pick the one that’s on the most." },
-    { id: "standby", icon: RefreshCw, color: "blue", title: "Worker + Standby", subtitle: "Works with the accounts, and takes over holding them while the main machine is off." },
-    { id: "use", icon: Users, color: "gray", title: "Worker", subtitle: "Works with the accounts through the main machine and keeps no copy of the logins." },
+    { id: "hub", icon: Crown, color: "yellow", title: "Main", subtitle: "Holds the logins. Pick one that’s mostly on." },
+    { id: "standby", icon: RefreshCw, color: "blue", title: "Worker + Standby", subtitle: "Takes over while the main one is off." },
+    { id: "use", icon: Users, color: "gray", title: "Worker", subtitle: "Uses the accounts and keeps no logins." },
   ] as const;
 
   return (
     <>
-      <LargeTitle title="Welcome to spillup" subtitle="Every machine works with your accounts at the same time; one of them holds the logins. Set this machine up and spillup installs Tailscale, the accounts service, T3 Code's link and your skills, and starts them at boot." />
+      <PageBar title="Welcome to spillup" text="Name this machine and pick its role. spillup sets up the rest." />
       {progress ? (
         <TaskLog
           progress={progress}
@@ -111,14 +88,14 @@ function NotSetUp() {
         />
       ) : (
         <>
-          <Group title="This Machine's Name" footer="Its address on your network: lowercase letters, digits and dashes.">
-            <div className="px-4 py-2.5">
+          <Group title="This Machine's Name" footer="Lowercase letters, digits and dashes.">
+            <div className="group-row">
               <input
                 aria-label="This machine's name"
                 value={name}
                 onChange={(e) => setName(e.target.value.toLowerCase())}
                 placeholder="my-desktop"
-                className="w-full bg-transparent text-[14px] outline-none placeholder:text-muted"
+                className="w-full bg-transparent text-[17px] outline-none placeholder:text-muted lg:text-[13.5px]"
               />
             </div>
           </Group>
@@ -128,8 +105,8 @@ function NotSetUp() {
             ))}
           </Group>
           {valid ? <SetupPreview key={`${name}/${role}`} name={name} role={role} /> : null}
-          {problem ? <p className="mb-4 px-1 text-sm text-danger">{problem}</p> : null}
-          <Button isDisabled={!valid} onPress={start}>
+          {problem ? <p role="alert" className="mb-4 px-4 text-sm text-danger">{problem}</p> : null}
+          <Button size="lg" className="w-full lg:w-auto" isDisabled={!valid} onPress={start}>
             Set Up This Machine
           </Button>
         </>

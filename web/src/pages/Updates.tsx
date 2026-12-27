@@ -19,27 +19,27 @@ export function UpdatesSection() {
   return (
     <>
       {update.error ? <Group>
-        <Row title="Couldn’t check for updates" subtitle={update.error.message} />
+        <Row wrap title="Couldn’t check for updates" subtitle={update.error.message} />
         <Row title="Try Again" tone="accent" onPress={() => void update.reload()} />
       </Group> : null}
       {!data && update.error ? null : !data ? (
         <GroupSkeleton rows={2} />
       ) : (
         <>
-          <div className="mb-7 flex flex-col items-center rounded-2xl bg-surface px-6 py-9 text-center shadow-[0_0_0_0.5px_var(--border),0_1px_2px_rgb(0_0_0/0.04)]">
+          <div className="verdict">
             <IconTile icon={newer ? CloudDownload : RefreshCw} color={newer ? "blue" : "green"} size="lg" />
-            <div className="mt-3 text-[22px] font-semibold tracking-tight">{!data.latest ? "Release check unavailable" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</div>
-            <div className="mt-1 text-[14px] text-muted">This machine runs {data.current}.</div>
+            <h2>{!data.latest ? "Release check unavailable" : newer ? `spillup ${data.latest} Is Available` : "spillup Is Up to Date"}</h2>
+            <p>This machine runs {data.current}.</p>
             {newer ? (
-              <Button className="mt-5" isPending={pending === "update"} onPress={() => run("update", api.startUpdate)}>
+              <Button size="md" isPending={pending === "update"} onPress={() => run("update", api.startUpdate)}>
                 <>Update Now</>
               </Button>
             ) : null}
           </div>
-          <Group footer="For a staged rollout, turn off automatic updates on participating machines.">
+          <Group>
             <Row
               icon={<IconTile icon={CloudDownload} color="blue" />}
-              title="Update automatically"
+              title="Automatic Updates"
               accessory={
                 <Toggle
                   label="Update automatically"
@@ -52,7 +52,7 @@ export function UpdatesSection() {
           </Group>
           {remote ? null : <FleetRollout />}
           {data.system_managed && localDashboard && !remote ? <SystemUpdates pending={data.system ?? []} reload={update.reload} /> : null}
-          <Group footer="Restarts Spillup and this dashboard. On a sole account holder, shared requests may pause until the proxy returns.">
+          <Group>
             <Row
               icon={<IconTile icon={RotateCcw} color="gray" />}
               title={pending === "restart" ? "Restarting…" : "Restart spillup"}
@@ -91,8 +91,8 @@ function SystemUpdates({ pending, reload }: { pending: string[]; reload: () => P
       title="System Packages"
       footer={
         pending.length
-          ? `Tailscale, Sunshine and Moonlight come with the system here, and Arch updates only the whole system: this runs pacman -Syu and asks for your password.`
-          : "Tailscale, Sunshine and Moonlight come with the system here; they're up to date."
+          ? "Runs pacman -Syu and asks for your password."
+          : undefined
       }
     >
       <Row
@@ -134,8 +134,8 @@ function FleetRollout() {
   if (!localDashboard) return null;
 
   return (
-    <Group title="Staged Fleet Update">
-      <Row title={busy ? "Checking machines…" : "Preview rollout order"} tone="accent" busy={busy} onPress={preview} />
+    <Group title="One Machine at a Time">
+      <Row title={busy ? "Checking machines…" : "Preview Order"} tone="accent" busy={busy} onPress={preview} />
       {plan?.output ? <pre className="overflow-x-auto whitespace-pre-wrap break-words px-4 py-3 text-xs">{plan.output}</pre> : null}
       {error || plan?.problem ? <p role="alert" className="px-4 py-2 text-sm text-warning">{error || plan?.problem}</p> : null}
     </Group>

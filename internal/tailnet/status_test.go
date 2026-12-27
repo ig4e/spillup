@@ -3,6 +3,7 @@ package tailnet
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -45,6 +46,7 @@ func fakeTailscale(t *testing.T, mode string) (CLI, func() int) {
 	}
 	statusRuns.forget()
 	t.Cleanup(statusRuns.forget)
+	withLocalAPI(t, func(context.Context) (net.Conn, error) { return nil, errNoLocalAPI })
 	countFile := filepath.Join(t.TempDir(), "calls")
 	t.Setenv(fakeModeEnv, mode)
 	t.Setenv(fakeCountEnv, countFile)

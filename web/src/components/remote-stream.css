@@ -1,36 +1,20 @@
-.remote-player { background:#101114; color:#f4f4f5; display:flex; flex:1; flex-direction:column; width:100%; min-width:0; min-height:0; overflow:hidden; border-radius:12px; position:relative; isolation:isolate }
-.remote-expanded,.remote-player:fullscreen { position:fixed; inset:0; z-index:80; height:100dvh; border-radius:0 }
-.remote-tools { display:flex; align-items:center; flex-wrap:wrap; gap:3px; padding:5px; background:#222429 }
-.remote-name { flex:1 1 auto; min-width:36px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-inline:7px; font-weight:600 }
-.remote-name span { color:#c0c2c8; font-size:.86em; font-weight:400 }
-.remote-player button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:36px; min-height:36px; padding:4px 9px; border-radius:7px; font-size:.83rem; cursor:pointer }
-.remote-player button:hover,.remote-player button:focus-visible { background:#3b3d44 }
-.remote-player button:disabled { opacity:.45; cursor:default }
-.remote-player svg { width:17px; height:17px }
-.remote-display { position:relative; flex:1; min-height:min(220px,45dvh); background:black; touch-action:none; user-select:none; outline-offset:-2px; overflow:hidden }
-.remote-display video,.remote-display canvas { width:100%; height:100%; position:absolute; inset:0; object-fit:contain; pointer-events:none }
+.remote-player { position:relative; isolation:isolate; display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; border-radius:22px; background:#000; color:#f5f5f7 }
+.remote-expanded,.remote-player:fullscreen { position:fixed; inset:var(--visible-top,0) 0 auto; z-index:80; width:100%; height:var(--visible-height,100dvh); border-radius:0 }
+.remote-display { position:absolute; inset:0; touch-action:none; user-select:none; -webkit-user-select:none; outline:none; overflow:hidden }
+.remote-display:focus-visible { box-shadow:inset 0 0 0 2px var(--accent) }
+.remote-display video,.remote-display canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; transform-origin:center }
 .remote-display [hidden] { display:none }
-.remote-message { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; padding:16px; gap:12px; text-align:center; font-size:.9rem; color:#e0e0e3; overflow:auto }
-.remote-message button,.remote-text button { background:#373943 }
-.remote-text { background:#222429; padding:10px; display:grid; gap:6px; min-height:0; overflow:auto }
-.remote-text textarea { background:#13151a; color:white; border:1px solid #646773; padding:8px; width:100%; height:clamp(44px,14dvh,112px); font-size:16px; resize:vertical }
-.remote-text>div { display:flex; justify-content:flex-end; gap:8px }
-.remote-notice { padding:3px 8px; font-size:.85rem; display:flex; align-items:center; justify-content:space-between; gap:6px; overflow-wrap:anywhere }
-@media(max-width:640px) { .remote-player { border-radius:8px } .remote-name{ flex:1 1 100% } .remote-tools button { min-width:40px; min-height:40px } .remote-tools{justify-content:space-evenly} .remote-display{min-height:min(170px,38dvh)} }
-@media(max-height:450px) { .remote-name{flex:1 1 80px} .remote-display{min-height:42px} .remote-text { max-height:42dvh } }
-.remote-text .remote-shortcuts { justify-content:flex-start; gap:4px; flex-wrap:wrap }
-.remote-shortcuts button { min-height:30px }
-.remote-tools button[aria-expanded=true] { background:#444750 }
-.remote-quality { flex:0 1 auto; min-height:0; max-height:38dvh; overflow:auto; padding:8px 12px; background:#212329; border-top:1px solid #41434b; font-variant-numeric:tabular-nums }
-.remote-quality-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:5px }
-.remote-quality h2 { font-size:.9rem; font-weight:600 }
-.remote-quality a { color:#a5caff; font-size:.8rem; text-decoration:underline; text-underline-offset:2px }
-.remote-quality dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); gap:6px 10px }
-.remote-quality dt,.remote-quality p { font-size:.75rem; color:#c4c7cf }
-.remote-quality dd { font-size:.84rem; font-weight:600; overflow-wrap:anywhere }
-@media (max-width:640px) {
-  .remote-tools { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px }
-  .remote-name { grid-column:1/-1 }
-  .remote-tools button { min-width:0; min-height:44px; padding:4px }
-  .remote-tools button span { display:none }
-}
+.remote-bar { position:absolute; z-index:3; left:0; right:0; bottom:max(14px,env(safe-area-inset-bottom)); display:flex; justify-content:center; gap:8px; padding-inline:12px; pointer-events:none }
+.remote-bar>* { pointer-events:auto }
+.remote-player:has(.remote-keyboard--open) .remote-bar { bottom:auto; top:max(10px,env(safe-area-inset-top)) }
+.remote-cover { position:absolute; inset:0; z-index:2; display:grid; place-items:center; padding:16px; background:rgb(0 0 0/.45) }
+.remote-cover:has(.field) { z-index:5 }
+.remote-card { min-width:min(17rem,100%); max-width:26rem; padding:22px; border-radius:26px; background:#1c1c1eee; text-align:center }
+.remote-side,.remote-stats { position:absolute; z-index:4; right:14px; top:max(14px,env(safe-area-inset-top)); width:min(20rem,calc(100% - 28px)); padding:14px; border-radius:20px; background:#1c1c1ee6 }
+.remote-stats { display:grid; gap:6px; right:auto; left:14px; width:auto; min-width:11rem; font-size:12px; font-variant-numeric:tabular-nums; pointer-events:none }
+.remote-stats div { display:flex; justify-content:space-between; gap:18px }
+.remote-stats dt { opacity:.6 }
+.remote-notice { position:absolute; z-index:4; left:50%; bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px); max-width:calc(100% - 32px); translate:-50% 0; padding:9px 16px; border-radius:999px; background:#1c1c1ee6; font-size:13px; pointer-events:none }
+/* The field stays out of sight: 16px text keeps iOS from zooming to it. */
+.remote-keyboard { position:absolute; z-index:1; left:0; bottom:0; width:1px; height:1px; padding:0; border:0; font-size:16px; opacity:0; resize:none; pointer-events:none }
+.remote-player .key-bar { position:absolute; z-index:4; inset:auto 0 0 }
