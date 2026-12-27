@@ -31,7 +31,7 @@ func read() reading {
 				break
 			}
 			if c := cpuLine(line); i == 0 {
-				r.cpuBusy, r.cpuTotal = c.busy, c.total
+				r.cpuBusy, r.cpuUser, r.cpuTotal = c.busy, c.user, c.total
 			} else {
 				r.cores = append(r.cores, c)
 			}
@@ -46,6 +46,7 @@ func read() reading {
 			}
 		}
 	}
+	r.cached = mem["Cached"] + mem["Buffers"] + mem["SReclaimable"]
 	r.memTotal, r.swapTotal = mem["MemTotal"], mem["SwapTotal"]
 	if free := mem["SwapFree"]; free <= r.swapTotal {
 		r.swapUsed = r.swapTotal - free
@@ -64,27 +65,14 @@ func read() reading {
 		r.diskTotal = fs.Blocks * uint64(fs.Bsize)
 		r.diskUsed = r.diskTotal - fs.Bavail*uint64(fs.Bsize)
 	}
-	if data, err := os.ReadFile("/proc/net/dev"); err == nil {
-		for _, line := range strings.Split(string(data), "\n")[2:] {
-			name, rest, ok := strings.Cut(line, ":")
-			if !ok || strings.TrimSpace(name) == "lo" {
-				continue
-			}
-			f := strings.Fields(rest)
-			if len(f) >= 9 {
-				rx, _ := strconv.ParseUint(f[0], 10, 64)
-				tx, _ := strconv.ParseUint(f[8], 10, 64)
-				r.rx, r.tx = r.rx+rx, r.tx+tx
-			}
-		}
-	}
+	r.readNetwork()
 	r.fetched, r.written = diskBytes()
 	r.temp = cpuTemp()
 	r.procs = processes()
 	return r
 }
 
-// cpuLine adds up one line of /proc/stat; idle and waiting for a disk are its fourth and fifth numbers.
+// cpuLine adds up one line of /proc/stat: its first two numbers are programs; idle and waiting for a disk are its fourth and fifth numbers.
 func cpuLine(line string) (c coreTimes) {
 	fields := strings.Fields(line)
 	for i, f := range fields[1:] {
@@ -92,6 +80,9 @@ func cpuLine(line string) (c coreTimes) {
 		c.total += v
 		if i != 3 && i != 4 {
 			c.busy += v
+		}
+		if i < 2 {
+			c.user += v
 		}
 	}
 	return c
@@ -119,7 +110,10 @@ func processes() map[int]procTimes {
 		stime, _ := strconv.ParseUint(f[12], 10, 64)
 		rss, _ := strconv.ParseUint(f[21], 10, 64)
 		threads, _ := strconv.Atoi(f[17])
-		out[pid] = procTimes{name: name, cpu: utime + stime, mem: rss * pageSize, threads: threads}
+		p := procTimes{name: name, cpu: utime + stime, mem: rss * pageSize, threads: threads, seconds: float64(utime+stime) / ticksPerSecond}
+		p.user = ownerOf(pid)
+		p.read, p.written = diskUse(pid)
+		out[pid] = p
 	}
 	return out
 }

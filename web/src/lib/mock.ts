@@ -432,7 +432,10 @@ const statSeeds: Record<string, { cpu: number; cores: number; mem: number; model
   desktop: { cpu: 42, cores: 24, mem: 64, model: "AMD Ryzen 9 7950X3D", os: "windows" },
   nas: { cpu: 6, cores: 4, mem: 16, model: "Intel N100", os: "linux" },
 };
+const readBefore = new Set<string>();
 function mockStats(name: string) {
+  const first = !readBefore.has(name);
+  readBefore.add(name);
   const seed = statSeeds[name] ?? statSeeds.laptop;
   const gb = 1024 ** 3;
   const now = Date.now();
@@ -443,6 +446,13 @@ function mockStats(name: string) {
       cpu: Math.max(2, seed.cpu + wave * 12 + Math.random() * 6),
       mem_used: seed.mem * gb * (0.48 + wave * 0.03),
       disk_used: 610 * gb,
+      cpu_system: Math.max(1, seed.cpu * 0.3 + wave * 3),
+      cpu_user: Math.max(1, seed.cpu * 0.7 + wave * 9),
+      cached: 5.2 * gb,
+      packets_in: 71204118,
+      packets_out: 18902557,
+      disk_read: 412 * gb,
+      disk_written: 288 * gb,
       swap_used: 1.2 * gb,
       temp: 48 + wave * 6,
       read_rate: 2.1e6 * (1.2 + wave),
@@ -466,15 +476,22 @@ function mockStats(name: string) {
     cpu: Math.max(0, (seed.cpu / (i + 1.4)) * (1 + Math.sin(now / 3000 + i) * 0.4)),
     mem: (900 / (i + 1)) * mb + (i % 9) * 40 * mb,
     threads: 4 + (i * 7) % 60,
+    time: 14000 / (i + 1) + now / 1000 % 60,
+    user: i % 5 === 3 ? "root" : "alex",
+    read: (52 / (i + 1)) * gb,
+    written: (31 / ((i * 3) % 11 + 1)) * gb,
   }));
   return {
     processes,
     process_count: 312,
+    threads: 3214,
+    links: [{ name: seed.os === "windows" ? "Ethernet" : "wlan0", rx: 48 * gb, tx: 9 * gb, rx_rate: history[59].rx_rate, tx_rate: history[59].tx_rate }, { name: seed.os === "windows" ? "Tailscale" : "tailscale0", rx: 3 * gb, tx: 5 * gb, rx_rate: 42e3, tx_rate: 18e3 }],
     cores: Array.from({ length: seed.cores }, (_, i) => Math.max(1, Math.min(100, seed.cpu * (1 + Math.sin(now / 2500 + i * 1.7))))),
     battery: name === "laptop" ? { percent: 82, charging: true } : undefined,
     volumes: seed.os === "windows" ? [{ name: "C:", used: 610 * gb, total: 1000 * gb }, { name: "D:", used: 1300 * gb, total: 2000 * gb }] : [{ name: "/", used: 610 * gb, total: 1000 * gb }],
-    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb, swap_total: 8 * gb },
+    specs: { hostname: name, os: seed.os, arch: "amd64", cpu_model: seed.model, user: "alex", cores: seed.cores, mem_total: seed.mem * gb, disk_total: 1000 * gb, swap_total: 8 * gb },
     now: history[history.length - 1],
-    history,
+    // A machine nobody watched has no past yet, and older ones say null.
+    history: first ? null : history,
   };
 }

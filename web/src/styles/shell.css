@@ -1,30 +1,39 @@
 /* The window: a sidebar flush with its edge, one blurred toolbar across the page, and a floating tab bar on phones. */
+/* Glass draws a little past its control; at the window's edge that must not widen the page. */
+html, body { overflow-x: clip }
+* { scrollbar-width: thin; scrollbar-color: var(--fill-strong) transparent }
 .shell { min-height: 100svh }
-.shell > main { container-type: inline-size; min-width: 0 }
-.page { --gutter: max(var(--side), calc((100cqw - var(--measure)) / 2)); --measure: 720px; min-width: 0; padding-inline: var(--gutter) }
-.page--wide { --measure: 1120px }
-.page--full { --measure: 100cqw; display: flex; flex-direction: column; height: 100dvh }
+.shell > main { container-type: inline-size; min-width: 0; --measure: 720px; --gutter: max(var(--side), calc((100cqw - var(--measure)) / 2)) }
+.shell > main[data-size="wide"] { --measure: 1120px }
+.page { min-width: 0; padding-inline: var(--gutter) }
+.shell > main[data-size="full"] { --measure: 100cqw; display: flex; flex-direction: column; height: 100dvh }
+[data-size="full"] > .page { display: flex; flex: 1; min-height: 0; flex-direction: column }
 
-/* The bar is part of the page and spans it; its hairline comes once something is under it. */
-.bar { position: sticky; top: 0; z-index: 20; display: flex; flex: none; align-items: center; margin-inline: calc(var(--gutter) * -1) }
-.bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--background) 78%, transparent); border-bottom: 0.5px solid transparent; -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7); transition: border-color 0.2s; pointer-events: none }
-.bar[data-under]::before { border-color: var(--separator) }
+/* What scrolls under the bar blurs more and fades the nearer it gets to the top: Apple's scroll edge, with no line where it starts. */
+.bar { position: sticky; top: 0; z-index: 20; display: flex; flex: none; align-items: center }
+.bar::before, .bar::after { content: ""; position: absolute; inset: 0 0 -30px; z-index: -1; opacity: 0; transition: opacity 0.25s; pointer-events: none }
+.bar::before { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent); mask-image: linear-gradient(to bottom, #000 62%, transparent) }
+.bar::after { background: linear-gradient(to bottom, color-mix(in oklab, var(--background) 88%, transparent), color-mix(in oklab, var(--background) 62%, transparent) 55%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); -webkit-mask-image: linear-gradient(to bottom, #000 28%, transparent 92%); mask-image: linear-gradient(to bottom, #000 28%, transparent 92%) }
+.bar[data-under]::before, .bar[data-under]::after { opacity: 1 }
 .bar h1, .bar p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bar-title { min-width: 0 }
 .bar-trail { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px }
+.bar-trail > span, .bar-tools { display: flex; min-width: 0; flex: none; align-items: center; gap: 8px }
+.bar-trail > span:empty, .bar-tools:empty { display: none }
 .bar-sentinel { height: 1px; margin-bottom: -1px }
 
 .dock { --tab-bar-accent: var(--accent); position: fixed; inset: auto 0 0; z-index: 30; display: flex; justify-content: center; pointer-events: none;
   padding: 0 max(20px, env(safe-area-inset-right)) max(calc(env(safe-area-inset-bottom) - 6px), 14px) max(20px, env(safe-area-inset-left)) }
 .dock > * { pointer-events: auto; width: 100%; max-width: 440px }
 
+/* Until the glass has compiled, the bar blurs what is under it itself. */
+[data-glass-waits] .dock [role="tablist"] { border-radius: 999px; background: color-mix(in oklab, var(--overlay) 78%, transparent) !important; -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6) }
+
 @media (width < 64rem) {
   html { -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(env(safe-area-inset-top) + 72px) }
-  /* Glass draws a little past its control; at the screen's edge that must not widen the page. */
-  html, body { overflow-x: clip }
   .shell { --side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) }
-  .page { min-height: 100svh; padding-bottom: calc(env(safe-area-inset-bottom) + 108px) }
-  .page--full { min-height: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 88px) }
+  .page { min-height: calc(100svh - 60px); padding-bottom: calc(env(safe-area-inset-bottom) + 108px) }
+  [data-size="full"] > .page { min-height: 0; padding-bottom: calc(env(safe-area-inset-bottom) + 88px) }
   .bar { height: calc(env(safe-area-inset-top) + 60px); padding: env(safe-area-inset-top) var(--side) 0; gap: 12px; margin-bottom: 10px }
   .bar--root .bar-title { flex: 1 }
   .bar--root h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.024em; line-height: 1.15 }
@@ -33,7 +42,8 @@
   .bar--inner .bar-title { text-align: center }
   .bar--inner h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25 }
   .bar p { font-size: 12px; line-height: 1.3; color: var(--muted) }
-  .bar-views { display: grid; margin: 0 0 18px }
+  .bar-views { padding-inline: var(--side); margin-bottom: 18px }
+  .bar-views > span { display: block }
   .bar-views .bar-tabs { width: 100% }
   .bar-views .bar-tabs > button { flex: 1; min-width: 0; padding-inline: 4px }
 }
@@ -41,12 +51,12 @@
   html { scrollbar-gutter: stable }
   .shell { --side: 24px; padding-left: var(--sidebar); transition: padding-left 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) }
   .page { padding-bottom: 56px }
-  .page--full { padding-bottom: 0 }
-  .bar { height: 56px; padding: 0 14px; gap: 14px; margin-bottom: 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) }
+  [data-size="full"] > .page { padding-bottom: 0 }
+  .bar { height: 56px; padding: 0 14px; gap: 14px; margin-bottom: 14px; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr) }
   .bar-lead { display: flex; min-width: 0; align-items: center; gap: 12px }
   .bar h1 { font-size: 15px; font-weight: 650; letter-spacing: -0.012em; line-height: 1.25 }
   .bar p { font-size: 11px; line-height: 1.25; color: var(--muted) }
-  .bar-trail { grid-column: 3 }
+  .bar-trail { grid-column: 3; min-width: 0 }
 }
 
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 25; display: flex; flex-direction: column; width: var(--sidebar); overflow: hidden; background: var(--sidebar-surface); border-right: 0.5px solid var(--separator); transition: width 0.35s cubic-bezier(0.2, 0.9, 0.25, 1) }

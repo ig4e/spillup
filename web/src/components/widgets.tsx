@@ -18,12 +18,12 @@ import { Graph } from "./Graph";
 import { ActionMenu } from "./Menu";
 import { Spinner } from "./Progress";
 import { Gauge, levelColor, Ring } from "./Ring";
-import { DailyChart, Ranking } from "./UsageCharts";
+import { DailyChart, Ranking, seriesColor } from "./UsageCharts";
 import { Dot, osName } from "./ui";
 
 /** How many lines fit under a widget's title. */
-const lines: Record<Size, number> = { s: 4, m: 4, l: 10 };
-const tallLines: Record<Size, number> = { s: 2, m: 2, l: 5 };
+const lines: Record<Size, number> = { s: 4, m: 4, l: 10, x: 10 };
+const tallLines: Record<Size, number> = { s: 2, m: 2, l: 5, x: 5 };
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="text-[13px] text-muted">{children}</p>;
 const Waiting = ({ children }: { children: ReactNode }) => <p role="status" className="waiting text-[13px]"><Spinner size={15} />{children}</p>;
@@ -33,39 +33,90 @@ function Glance({ mark, answer, about, figure }: { mark: ReactNode; answer: Reac
   return <><div>{mark}</div><div className="widget-foot"><b className={figure ? "figure" : ""}>{answer}</b><small>{about}</small></div></>;
 }
 
-export const AccountsWidget = memo(function AccountsWidget({ host }: { host: Overview }) {
+const accountState: Record<string, { text: string; tone: "success" | "warning" | "danger" | "muted" }> = {
+  ready: { text: "Ready", tone: "success" }, limited: { text: "Limited", tone: "warning" }, "sign-in": { text: "Signed out", tone: "danger" }, disabled: { text: "Off", tone: "muted" },
+};
+
+export const AccountsWidget = memo(function AccountsWidget({ host, size }: { host: Overview; size: Size }) {
   const machines = useQuery(api.localManagedMachines, 15_000);
+  const quotas = useQuery(api.sharedQuotas, 60_000);
   const s = host.service;
   const back = s?.recovering || s?.starting;
   const holder = s?.leading ? host.name : s?.leader;
   const os = machines.data?.machines.find(m => m.name === holder)?.os ?? (s?.leading ? host.os : undefined);
   const good = !!s && !back && (s.leading ? s.proxy_running : !!holder && !s.waiting);
-  return <Glance
+  const accounts = quotas.data?.accounts ?? [];
+  const glance = <Glance
     mark={<span className="flex items-start justify-between"><OsTile os={os} size="lg" dim={!holder} />{back ? <Spinner /> : <Dot tone={good ? "success" : "warning"} />}</span>}
     answer={back ? "Coming back" : holder ?? "Nobody"}
-    about={s?.leading && s.accounts?.length ? `Holds ${s.accounts.length} accounts` : back ? "Getting the accounts" : "Holds the accounts"} />;
-});
-
-export const ChecksWidget = memo(function ChecksWidget({ size }: { size: Size }) {
-  const doctor = useQuery(api.doctor, 5 * 60_000);
-  const all = doctor.data?.sections.flatMap(s => s.checks) ?? [];
-  const bad = all.filter(c => c.level === "fail"), look = all.filter(c => c.level === "warn");
-  const color = bad.length ? "var(--danger)" : look.length ? "var(--warning)" : "var(--success)";
-  const Icon = bad.length ? Wrench : look.length ? TriangleAlert : Check;
-  const glance = <Glance
-    mark={<Ring size={48} label="Checks passed" color={color} value={all.length ? (all.length - bad.length - look.length) / all.length : 0}>{doctor.data ? <Icon strokeWidth={2.4} aria-hidden /> : <Spinner size={16} />}</Ring>}
-    answer={!doctor.data ? doctor.error ? "No answer" : "Checking" : bad.length ? `${bad.length} to fix` : look.length ? `${look.length} to look at` : "All good"}
-    about={doctor.data ? `${all.length} checks` : "This machine"} />;
+    about={back ? "Getting the accounts" : accounts.length ? `Holds ${accounts.length} accounts` : "Holds the accounts"} />;
   if (size === "s") return glance;
   return (
-    <div className="flex h-full gap-4">
+    <div className="flex h-full gap-5">
+      <div className="flex w-[38%] shrink-0 flex-col">{glance}</div>
+      <ul className="widget-list min-w-0 flex-1 justify-center">{accounts.slice(0, 5).map((a, i) => {
+        const look = providerLook(a.provider), state = accountState[a.state];
+        return <li key={i}><BrandTile brand={a.provider} icon={look.icon} color={look.color} size="sm" /><span>{look.name}</span>{state ? <><Dot tone={state.tone} /><em>{state.text}</em></> : null}</li>;
+      })}</ul>
+    </div>
+  );
+});
+
+/** What every machine's checks found. */
+export const ChecksWidget = memo(function ChecksWidget({ size }: { size: Size }) {
+  const fleet = useOnlineMachines();
+  const doctors = useFleet(fleet.machines, api.doctorOf, 5 * 60_000);
+  const answered = doctors.rows.filter(r => r.data);
+  const all = answered.flatMap(r => r.data!.sections.flatMap(s => s.checks.map(c => ({ ...c, machine: r.machine.name }))));
+  const bad = all.filter(c => c.level === "fail"), look = all.filter(c => c.level === "warn"), found = [...bad, ...look];
+  const color = bad.length ? "var(--danger)" : look.length ? "var(--warning)" : "var(--success)";
+  const Icon = bad.length ? Wrench : look.length ? TriangleAlert : Check;
+  const asking = !answered.length && (fleet.loading || doctors.rows.some(r => r.loading));
+  const glance = <Glance
+    mark={<Ring size={48} label="Checks passed" color={color} value={all.length ? (all.length - found.length) / all.length : 0}>{asking ? <Spinner size={16} /> : <Icon strokeWidth={2.4} aria-hidden />}</Ring>}
+    answer={asking ? "Checking" : !answered.length ? "No answer" : bad.length ? `${bad.length} to fix` : look.length ? `${look.length} to look at` : "All good"}
+    about={answered.length > 1 ? `${answered.length} machines` : answered[0]?.machine.name ?? "Every machine"} />;
+  if (size === "s") return glance;
+  return (
+    <div className="flex h-full gap-5">
       <div className="flex w-[38%] shrink-0 flex-col">{glance}</div>
       <ul className="widget-list min-w-0 flex-1 justify-center">
-        {[...bad, ...look].slice(0, lines.m).map(c => <li key={c.label}><Dot tone={c.level === "fail" ? "danger" : "warning"} /><span title={c.label}>{c.label}</span></li>)}
-        {doctor.data && !bad.length && !look.length ? <li><Check aria-hidden /><span>Nothing needs you</span></li> : null}
+        {found.slice(0, size === "l" ? 11 : 5).map(c => <li key={c.machine + c.label}><Dot tone={c.level === "fail" ? "danger" : "warning"} /><span title={c.label}>{c.label}</span><em>{c.machine}</em></li>)}
+        {found.length ? null : answered.map(r => <li key={r.machine.name}><OsTile os={r.machine.os} size="sm" /><span>{r.machine.name}</span><Check aria-hidden /></li>)}
       </ul>
     </div>
   );
+});
+
+const share = (used?: number, of?: number) => used !== undefined && of ? used / of : undefined;
+
+/** How busy every machine is: one line each, and in the larger sizes their processors over the last minutes. */
+export const FleetLoadWidget = memo(function FleetLoadWidget({ size }: { size: Size }) {
+  const fleet = useOnlineMachines();
+  const stats = useFleet(fleet.machines, api.statsOf, 3000);
+  const big = size === "l" || size === "x";
+  const rows = stats.rows.slice(0, big ? 6 : 3);
+  const cell = (value: number | undefined, name: string) => <span className="load-cell"><Ring size={big ? 30 : 26} label={name} value={value} color={levelColor(value ?? 0)} />{value === undefined ? "—" : `${Math.round(value * 100)}%`}</span>;
+  if (!rows.length) return <><WidgetHead>Load</WidgetHead>{fleet.loading ? <Waiting>Finding your machines…</Waiting> : <Quiet>No machine is on</Quiet>}</>;
+  const drawn = rows.filter(r => r.data?.history.length);
+  const length = Math.min(...drawn.map(r => r.data!.history.length));
+  const last = (r: (typeof drawn)[number]) => r.data!.history.slice(-length);
+  return <>
+    <div className="load-row load-row--head"><span>Load</span><span>CPU</span><span>Memory</span><span>Disk</span></div>
+    {rows.map(({ machine, data }, i) => (
+      <div key={machine.name} className="load-row">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <OsTile os={machine.os} size="sm" />
+          <span className="min-w-0"><span className="block truncate">{machine.name}</span>{big ? <small className="block truncate text-[12px] text-muted">{drawn.length > 1 ? <i className="load-key" style={{ background: seriesColor(i) }} /> : null}{[data && `${data.specs.cores} cores`, data?.now.temp && `${Math.round(data.now.temp)} °C`, data?.battery && `${Math.round(data.battery.percent)}% battery`].filter(Boolean).join(" · ")}</small> : null}</span>
+        </span>
+        {cell(data && data.now.cpu / 100, `CPU of ${machine.name}`)}
+        {cell(share(data?.now.mem_used, data?.specs.mem_total), `Memory of ${machine.name}`)}
+        {cell(share(data?.now.disk_used, data?.specs.disk_total), `Disk of ${machine.name}`)}
+      </div>
+    ))}
+    {big && drawn.length ? <div className="mt-3 flex min-h-0 flex-1 flex-col"><Graph label="Processors over the last minutes" max={100} times={last(drawn[0]).map(h => h.at)} format={n => `${Math.round(n)}%`}
+      series={drawn.map(r => ({ name: r.machine.name, color: seriesColor(rows.indexOf(r)), values: last(r).map(h => h.cpu) }))} /></div> : null}
+  </>;
 });
 
 /** One machine's load; without a `target`, the one the page is about. */
@@ -73,8 +124,7 @@ export const LoadWidget = memo(function LoadWidget({ name, size, target }: { nam
   const shown = useRemote();
   const { data } = useMachineStats(target === undefined ? shown : target);
   const now = data?.now, specs = data?.specs;
-  const part = (used?: number, of?: number) => used !== undefined && of ? used / of : undefined;
-  const cpu = now ? now.cpu / 100 : undefined, memory = part(now?.mem_used, specs?.mem_total), disk = part(now?.disk_used, specs?.disk_total);
+  const cpu = now ? now.cpu / 100 : undefined, memory = share(now?.mem_used, specs?.mem_total), disk = share(now?.disk_used, specs?.disk_total);
   const ring = (label: string, icon: ReactNode, value?: number) => <Gauge name={label} icon={icon} value={value} color={levelColor(value ?? 0)} size={size === "l" ? 68 : 60} />;
   const gauges = <div className="gauges">{ring("CPU", <Cpu aria-hidden />, cpu)}{ring("Memory", <MemoryStick aria-hidden />, memory)}{ring("Disk", <HardDrive aria-hidden />, disk)}{data?.battery ? <Gauge name={data.battery.charging ? "Charging" : "Battery"} icon={data.battery.charging ? <Zap aria-hidden /> : <BatteryMedium aria-hidden />} value={data.battery.percent / 100} color={data.battery.percent <= 20 && !data.battery.charging ? "var(--danger)" : "var(--success)"} size={size === "l" ? 68 : 60} /> : null}</div>;
   if (size !== "l") return target === undefined ? gauges : <><WidgetHead>{name}</WidgetHead>{gauges}</>;
@@ -112,7 +162,7 @@ export const UsageWidget = memo(function UsageWidget({ size }: { size: Size }) {
   const { use, loading, answered } = useUsage(7);
   return <>
     <WidgetHead detail={answered ? `${compact(use.tokens)} tokens` : undefined}>AI This Week</WidgetHead>
-    {loading ? <Waiting>Asking T3 Code…</Waiting> : answered ? <DailyChart use={use} legend={size === "l"} /> : <Quiet>T3 Code isn’t running on any machine</Quiet>}
+    {loading ? <Waiting>Asking T3 Code…</Waiting> : answered ? <DailyChart use={use} legend={size === "l" || size === "x"} /> : <Quiet>T3 Code isn’t running on any machine</Quiet>}
   </>;
 });
 

@@ -108,10 +108,11 @@
 .key-bar svg { width: 18px; height: 18px }
 
 /* Widgets sit on a fixed grid, as on a Home Screen: what is in one never changes its size. */
-.board { --cell: 168px; position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--cell); grid-auto-flow: dense; gap: 14px; margin-bottom: 32px }
-.widget { position: relative; min-width: 0; border-radius: 26px; background: var(--surface); outline: none; transition: scale 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), box-shadow 0.25s; -webkit-touch-callout: none }
-.widget--m { grid-column: span 2 }
-.widget--l { grid-column: span 2; grid-row: span 2 }
+.board { --cell: 168px; --gap: 14px; --columns: 2; --pitch: calc((100% + var(--gap)) / var(--columns)); position: relative; height: calc(var(--rows) * (var(--cell) + var(--gap)) - var(--gap)); min-height: var(--cell); margin-bottom: 32px }
+.widget, .widget-slot { position: absolute; left: calc(var(--x) * var(--pitch)); top: calc(var(--y) * (var(--cell) + var(--gap))); width: calc(var(--w) * var(--pitch) - var(--gap)); height: calc(var(--h) * (var(--cell) + var(--gap)) - var(--gap)); border-radius: 26px }
+.widget { background: var(--surface); outline: none; -webkit-touch-callout: none }
+.widget-slot { background: var(--fill) }
+.board--editing :is(.widget, .widget-slot) { transition: left 0.32s, top 0.32s, width 0.32s, height 0.32s, box-shadow 0.2s, scale 0.2s; transition-timing-function: cubic-bezier(0.25, 1.1, 0.4, 1) }
 .widget:has(> .widget-body > .widget-link:active) { scale: 0.98 }
 .widget-body { position: relative; display: flex; flex-direction: column; height: 100%; padding: 16px; overflow: hidden; border-radius: inherit }
 .widget-link { position: absolute; inset: 0; border-radius: inherit; outline: none }
@@ -135,16 +136,16 @@
 .widget-list--tall > li + li { border-top: 0.5px solid var(--separator) }
 .widget-list small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis }
 .widget-list em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums }
-.board--editing .widget { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; animation: jiggle 0.28s ease-in-out infinite alternate }
-.board--editing .widget:nth-child(2n) { animation-delay: -0.14s; animation-duration: 0.32s }
+.board--editing .widget { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none }
 .board--editing .widget:focus-visible { box-shadow: 0 0 0 3px var(--accent) }
-.board--editing .widget--dragging { z-index: 2; cursor: grabbing; animation: none; scale: 1.05; box-shadow: var(--float) }
+.board--editing .widget--held { z-index: 2; cursor: grabbing; box-shadow: var(--float); transition: box-shadow 0.2s }
 .widget-remove { position: absolute; left: -7px; top: -7px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--segment); box-shadow: 0 1px 5px rgb(0 0 0 / 0.25) }
 .widget-remove svg { width: 15px; height: 15px }
-.widget-resize { position: absolute; right: -4px; bottom: -4px; width: 40px; height: 40px }
-.widget-resize::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 22px; height: 22px; border: solid var(--muted); border-width: 0 5px 5px 0; border-bottom-right-radius: 24px }
-@media (width < 22.5rem) { .board { --cell: 152px; gap: 10px } }
-@media (min-width: 64rem) { .board { grid-template-columns: repeat(4, minmax(0, 1fr)) } .widget { border-radius: 22px } }
+.widget-resize { position: absolute; right: -8px; bottom: -8px; width: 48px; height: 48px; cursor: nwse-resize; touch-action: none; outline: none }
+.widget-resize::after { content: ""; position: absolute; right: 8px; bottom: 8px; width: 24px; height: 24px; border: solid var(--muted); border-width: 0 5px 5px 0; border-bottom-right-radius: 26px; transition: border-color 0.15s }
+.widget-resize:hover::after, .widget--held > .widget-resize::after { border-color: var(--accent) }
+@media (width < 22.5rem) { .board { --cell: 152px; --gap: 10px } }
+@media (min-width: 64rem) { .board { --columns: 4 } .widget, .widget-slot { border-radius: 22px } .widget-resize::after { border-bottom-right-radius: 22px } }
 
 .shortcuts { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 9px; margin: -6px }
 .shortcuts button { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; padding: 9px 12px; border-radius: 17px; color: #fff; text-align: left; font-size: 13px; font-weight: 600; outline: none; transition: scale 0.2s }
@@ -152,6 +153,13 @@
 .shortcuts button:focus-visible { box-shadow: 0 0 0 3px var(--accent) }
 .shortcuts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .shortcuts svg { width: 19px; height: 19px }
+.load-row { display: grid; flex: none; grid-template-columns: minmax(0, 1fr) repeat(3, 74px); height: 36px; align-items: center; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums }
+.widget--l .load-row:not(.load-row--head), .widget--x .load-row:not(.load-row--head) { height: 46px }
+.load-row--head { height: 18px; margin-bottom: 6px; font-size: 12px; color: var(--muted) } .load-row--head > :first-child { font-size: 13px; font-weight: 600; color: var(--foreground) }
+.load-row + .load-row:not(:nth-child(-n + 3)) { border-top: 0.5px solid var(--separator) }
+.load-cell { display: flex; align-items: center; gap: 7px } .load-cell .dial circle { stroke-width: 14 }
+.load-key { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 3px }
+@media (width < 26rem) { .load-row { grid-template-columns: minmax(0, 1fr) repeat(3, 62px); gap: 4px } .load-cell { gap: 5px; font-size: 13px } }
 .gauges { display: flex; flex: 1; align-items: center; justify-content: space-around; gap: 8px }
 .gauge { display: grid; min-width: 0; justify-items: center; font-variant-numeric: tabular-nums }
 .gauge > b { margin-top: 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2 }

@@ -3,17 +3,18 @@
 @keyframes turn { to { rotate: 1turn } }
 @keyframes breathe { from { opacity: 1 } to { opacity: 0.5 } }
 @keyframes spoke { from { opacity: 1 } to { opacity: 0.15 } }
-@keyframes jiggle { from { rotate: -0.4deg } to { rotate: 0.4deg } }
 
 /* Pages change under the glass: only the page moves, the sidebar and the bars stay where they are. */
-.page { view-transition-name: page }
-.sidebar { view-transition-name: sidebar }
-.dock { view-transition-name: dock }
+/* Named only while a page turns: a named element is cut off from what is behind it, and could blur nothing. */
+[data-turning] .page { view-transition-name: page }
+[data-turning] .bar { view-transition-name: bar }
+[data-turning] .sidebar { view-transition-name: sidebar }
+[data-turning] .dock { view-transition-name: dock }
 ::view-transition-group(*) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1) }
 ::view-transition-old(root), ::view-transition-new(root), ::view-transition-old(sidebar), ::view-transition-new(sidebar), ::view-transition-old(dock), ::view-transition-new(dock) { animation: none }
 ::view-transition-old(root), ::view-transition-old(sidebar), ::view-transition-old(dock) { display: none }
 ::view-transition-group(page) { z-index: 1 }
-::view-transition-group(sidebar), ::view-transition-group(dock) { z-index: 2 }
+::view-transition-group(bar), ::view-transition-group(sidebar), ::view-transition-group(dock) { z-index: 2 }
 ::view-transition-old(page), ::view-transition-new(page) { height: auto; width: 100% }
 
 ::view-transition-old(page) { animation: page-out 0.16s ease-in both }
@@ -32,10 +33,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important }
-  .board--editing .widget, .busy-bar, .spotlight, .skeleton { animation: none }
+  .busy-bar, .spotlight, .skeleton { animation: none }
   .progress-line--open > span { width: 100%; animation: breathe 1.6s ease-in-out infinite alternate }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .scroll-edge { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--background); -webkit-mask-image: none; mask-image: none }
+  .bar::before, .bar::after { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--background); -webkit-mask-image: none; mask-image: none; inset: 0 }
 }

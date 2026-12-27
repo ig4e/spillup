@@ -34,7 +34,7 @@ function Body({ process, machine, target, running, onClose }: { process: Process
   const command = detail?.command || detail?.path;
   return (
     <div className="grid gap-4 pb-1">
-      <dl className="facts facts--list">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+      <dl className="facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       <div className="flex min-h-[4.5rem] items-start gap-1 rounded-2xl bg-foreground/[0.06] py-2 pr-1.5 pl-3">
         <code className="max-h-32 min-w-0 flex-1 overflow-y-auto py-1 font-mono text-[12px] leading-relaxed break-all">{command ?? (problem || (detail ? "It doesn’t say how it was started." : "Asking…"))}</code>
         {command ? <CopyButton value={command} label="Copy the command" /> : null}

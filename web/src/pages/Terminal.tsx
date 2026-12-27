@@ -14,6 +14,7 @@ import { api } from "../lib/api";
 import { copyText, readLocalText } from "../lib/clipboard";
 import { targetOf, useOnlineMachines } from "../lib/fleet";
 import { navigate, useParam } from "../lib/hooks";
+import { holdPage } from "../lib/held";
 import type { Machine } from "../lib/types";
 
 const light: ITheme = {
@@ -47,6 +48,7 @@ export function TerminalPage() {
   const [active, setActive] = useState<number>(openTabs.at(-1)?.id ?? 0);
   const machines = fleet.machines.filter(m => m.terminals !== false);
   openTabs = tabs;
+  useEffect(() => holdPage("terminals", tabs.length > 0), [tabs.length]);
 
   const open = (m: Machine) => {
     const tab = { id: nextTab++, machine: m.name, target: targetOf(m), os: m.os };

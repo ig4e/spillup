@@ -29,6 +29,13 @@ type discoveryCache[K comparable, T any] struct {
 	sweep   time.Time
 }
 
+// forget drops what is known, once something changed it.
+func (c *discoveryCache[K, T]) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = nil
+}
+
 // Coalesce concurrent requests without retaining cancelled reads or holding a lock across I/O.
 func (c *discoveryCache[K, T]) get(ctx context.Context, key K, ttl time.Duration, read func() (T, error)) (T, error) {
 	now := time.Now()

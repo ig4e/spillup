@@ -14,6 +14,7 @@ import { InBar } from "../lib/surface";
 import { api, localDashboard } from "../lib/api";
 import { targetOf } from "../lib/fleet";
 import { navigate, useAction, useParam, useQuery, useTaskProgress } from "../lib/hooks";
+import { holdPage } from "../lib/held";
 import type { Machine, RemoteHost } from "../lib/types";
 
 interface Streaming { host: RemoteHost; machine: string; target: string | null; appId: number; title: string }
@@ -21,6 +22,7 @@ interface Streaming { host: RemoteHost; machine: string; target: string | null; 
 /** Remote desktop to any of your machines, right here. */
 export function RemotePage() {
   const [streaming, setStreaming] = useState<Streaming | null>(null);
+  useEffect(() => { holdPage("stream", !!streaming); return () => holdPage("stream", false); }, [streaming]);
   if (streaming) return <RemoteStream hostId={streaming.host.id} appId={streaming.appId} machine={streaming.machine} target={streaming.target} title={streaming.title} onEnd={() => setStreaming(null)} />;
   return <Desktops onStart={setStreaming} />;
 }

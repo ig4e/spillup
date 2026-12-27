@@ -24,7 +24,7 @@ export function UsagePage() {
   const u = useUsage(Number(range));
   const { use } = u;
   const figure = (id: string, title: string, value: string, detail: string): Widget => ({
-    id, title, sizes: ["s"], render: () => <><WidgetHead>{title}</WidgetHead><div className="widget-foot"><b className="figure">{value}</b><small>{detail}</small></div></>,
+    id, title, sizes: ["s", "m"], render: () => <><WidgetHead>{title}</WidgetHead><div className="widget-foot"><b className="figure">{value}</b><small>{detail}</small></div></>,
   });
   const rows = (size: Size) => size === "l" ? 10 : 4;
   const board = useBoard("usage", [
@@ -32,7 +32,7 @@ export function UsagePage() {
     figure("cost", "At API Prices", money(use.cost), "Not what you pay"),
     figure("requests", "Requests", compact(use.requests), "To every model"),
     figure("cached", "From Cache", use.tokens ? `${Math.round(use.cached / Math.max(1, use.cached + use.input) * 100)}%` : "—", "Of what models read"),
-    { id: "days", title: "Tokens by Day", sizes: ["l", "m"], render: size => <><WidgetHead>Tokens by Day</WidgetHead><DailyChart use={use} legend={size === "l"} /></> },
+    { id: "days", title: "Tokens by Day", sizes: ["l", "m", "x"], render: size => <><WidgetHead>Tokens by Day</WidgetHead><DailyChart use={use} legend={size === "l" || size === "x"} /></> },
     { id: "models", title: "Models", sizes: ["m", "l"], render: size => <><WidgetHead detail="Tokens">Models</WidgetHead><Ranking rows={use.models} limit={rows(size)} unit="tokens" colorOf={seriesColor} /></> },
     { id: "tools", title: "Tools", sizes: ["l", "m"], render: size => <><WidgetHead detail="Times used">Tools</WidgetHead><Ranking rows={u.tools} limit={rows(size)} unit="times" /></> },
     { id: "servers", title: "MCP Servers", sizes: ["m", "l"], render: size => <><WidgetHead detail="Times used">MCP Servers</WidgetHead><Ranking rows={u.servers} limit={rows(size)} unit="times" /></> },

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f2f2f7" />
     <script src="/appearance.js"></script>
@@ -13,10 +13,17 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      #boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 28px; animation: boot 0.3s 0.25s both }
+      #boot img { width: 76px; height: 76px; border-radius: 18px }
+      #boot span { width: 168px; height: 5px; overflow: hidden; border-radius: 9px; background: rgb(128 128 128 / 0.28) }
+      #boot i { display: block; height: 100%; border-radius: inherit; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 0.3s }
+      @keyframes boot { from { opacity: 0 } }
+    </style>
     <title>spillup</title>
   </head>
   <body class="bg-background text-foreground">
-    <div id="root"></div>
+    <div id="root"><div id="boot" role="status" aria-label="Opening spillup"><img src="/icon.svg" alt="" /><span><i id="boot-bar"></i></span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

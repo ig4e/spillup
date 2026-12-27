@@ -3,7 +3,7 @@ import { PageBar } from "../components/PageBar";
 import { BatteryOf } from "../components/Battery";
 import { Button } from "../components/Button";
 import { ActionMenu, ChoiceMenu } from "../components/Menu";
-import { Activity, AppWindow, ArrowRightLeft, Copy, Crown, FolderOpen, History, KeyRound, MonitorPlay, ShieldCheck, Smartphone, SquareTerminal, Sun, Tablet } from "lucide-react";
+import { Activity, ArrowRightLeft, Copy, Crown, FolderOpen, History, KeyRound, MonitorPlay, ShieldCheck, Smartphone, SquareTerminal, Sun, Tablet } from "lucide-react";
 import { useOverview } from "../lib/overview";
 import { useConfirm } from "../components/Confirm";
 import { Dot, Group, GroupSkeleton, IconTile, Problem, Row, osName } from "../components/ui";
@@ -123,7 +123,7 @@ function DeviceRow({ m, canManage, onMakeMain, onMoveHere, onWake }: { m: Machin
         on && !m.is_self && { id: "desktop", label: "Remote Desktop", icon: <MonitorPlay />, onSelect: () => navigate(`/desktop?on=${at}`) },
         on && { id: "terminal", label: "Terminal", icon: <SquareTerminal />, onSelect: () => navigate(`/terminal?on=${at}`) },
         on && { id: "files", label: "Files", icon: <FolderOpen />, onSelect: () => navigate(`/files?on=${at}`) },
-        on && { id: "home", label: "Its Home Page", icon: <AppWindow />, onSelect: () => show("/") },
+        on && { id: "activity", label: "Activity", icon: <Activity />, onSelect: () => navigate(`/activity?on=${at}`) },
         on && { id: "security", label: "Security", icon: <ShieldCheck />, onSelect: () => show("/security") },
         !!m.can_wake && { id: "wake", label: "Wake", icon: <Sun />, onSelect: onWake },
         !!m.ip && { id: "copy", label: "Copy Address", icon: <Copy />, onSelect: () => void copyText(m.ip!).then(ok => ok && toast.success(`Copied ${m.ip}.`)) },
